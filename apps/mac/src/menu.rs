@@ -230,7 +230,9 @@ mod tests {
 
     #[test]
     fn what_the_menu_shows_is_read_without_waiting_forever() {
-        let shown = Shown { signed_in: true, link: Some("https://book.example/sam".into()), ..Shown::default() };
+        let mut shown = Shown::default();
+        shown.signed_in = true;
+        shown.link = Some("https://book.example/sam".into());
         let (tell, told) = std::sync::mpsc::channel();
         // On a thread of its own, so a lock that never comes fails the test and doesn't hang it.
         std::thread::spawn(move || {

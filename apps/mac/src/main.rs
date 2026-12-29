@@ -248,7 +248,12 @@ fn show(main: &Main, shell: &Entity<Shell>, started: Option<Instant>, cx: &mut A
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1080.), px(680.)), cx))),
         window_min_size: Some(size(px(720.), px(480.))),
-        titlebar: Some(TitlebarOptions { title: Some(NAME.into()), appears_transparent: true, traffic_light_position: Some(point(px(12.), px(10.))) }),
+        titlebar: Some(TitlebarOptions {
+            title: Some(NAME.into()),
+            // Windows draws its minimise and close buttons only in its own title bar.
+            appears_transparent: cfg!(target_os = "macos"),
+            traffic_light_position: Some(point(px(12.), px(10.))),
+        }),
         ..Default::default()
     };
     let shell = shell.clone();
