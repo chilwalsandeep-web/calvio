@@ -1,4 +1,4 @@
-# A trial on a fork, not for merging: whether apps/mac builds and opens on Windows, and is unchanged on a Mac.
+# A trial on a fork, not for merging: whether apps/mac opens on Windows, and is unchanged on a Mac.
 name: Windows app trial
 
 on:
@@ -9,8 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-app-trial
-  cancel-in-progress: true
+  group: windows-app-trial-${{ github.sha }}
 
 defaults:
   run:
@@ -18,24 +17,18 @@ defaults:
     working-directory: apps/mac
 
 jobs:
-  checks:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-26]
-        run:
-          - cargo fmt --all --check
-          - cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic
-          - cargo test --locked --workspace --no-fail-fast
-          - cargo test --locked --workspace --no-fail-fast --features pictures
-    runs-on: ${{ matrix.os }}
+  mac:
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: ${{ matrix.run }}
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic
+      - run: cargo test --locked --workspace --no-fail-fast
+      - run: cargo test --locked --workspace --no-fail-fast --features pictures
 
   open:
     runs-on: windows-latest
@@ -45,27 +38,45 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
-      - run: time cargo build --locked
-      - run: du -sh target ~/.cargo/registry ~/.cargo/git
-      - name: Open it
+      - run: cargo build --locked
+      - name: Open it both ways
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -Namespace Trial -Name Win -MemberDefinition @'
+          [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr into, uint flags);
+          [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Area area);
+          [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+          public struct Area { public int Left, Top, Right, Bottom; }
+          '@
+          (Get-CimInstance Win32_VideoController).Name
           $env:CALVIO_LAUNCH_TRACE = "1"
           $env:RUST_BACKTRACE = "1"
-          $app = Start-Process target/debug/calvio.exe -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
-          Start-Sleep 15
-          $app.Refresh()
-          "still running: $(-not $app.HasExited)  exit code: $($app.ExitCode)  window: '$($app.MainWindowTitle)'"
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
-          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
-          $picture.Save("$PWD/opened.png")
-          if (-not $app.HasExited) { Stop-Process $app }
-          Start-Sleep 1
-          Get-Content err.txt, out.txt
+          foreach ($way in "0", "1") {
+            $env:GPUI_DISABLE_DIRECT_COMPOSITION = $way
+            $app = Start-Process target/debug/calvio.exe -PassThru -NoNewWindow -RedirectStandardError "err$way.txt" -RedirectStandardOutput "out$way.txt"
+            Start-Sleep 40
+            $app.Refresh()
+            "way ${way}: still running $(-not $app.HasExited), code $($app.ExitCode), window '$($app.MainWindowTitle)', answering $($app.Responding), cpu $($app.CPU)"
+            $window = $app.MainWindowHandle
+            [void][Trial.Win]::SetForegroundWindow($window)
+            Start-Sleep 2
+            $area = New-Object Trial.Win+Area
+            [void][Trial.Win]::GetWindowRect($window, [ref]$area)
+            "size $($area.Right - $area.Left) by $($area.Bottom - $area.Top)"
+            $picture = New-Object System.Drawing.Bitmap ([Math]::Max(1, $area.Right - $area.Left)), ([Math]::Max(1, $area.Bottom - $area.Top))
+            $graphics = [System.Drawing.Graphics]::FromImage($picture)
+            $into = $graphics.GetHdc()
+            [void][Trial.Win]::PrintWindow($window, $into, 2)
+            $graphics.ReleaseHdc($into)
+            $picture.Save("$PWD/window$way.png")
+            $graphics.CopyFromScreen($area.Left, $area.Top, 0, 0, $picture.Size)
+            $picture.Save("$PWD/screen$way.png")
+            if (-not $app.HasExited) { Stop-Process $app; Start-Sleep 1 }
+            Get-Content "err$way.txt", "out$way.txt"
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: opened
-          path: apps/mac/opened.png
+          path: apps/mac/*.png
