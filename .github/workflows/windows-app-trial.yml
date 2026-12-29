@@ -46,7 +46,9 @@ jobs:
           - |
             sed -i 's/link: shown.link.is_some(), at_login/link: self.link().is_some(), at_login/' src/menu.rs
             git diff --exit-code src/menu.rs && exit 1
-            ! cargo test --locked what_the_menu_shows
+            cargo test --locked what_the_menu_shows > out.txt 2>&1 && exit 1
+            tail -20 out.txt
+            grep -q "what_the_menu_shows_is_read_without_waiting_forever ... FAILED" out.txt && grep -q Timeout out.txt
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
