@@ -34,6 +34,28 @@ jobs:
       - run: cargo test --locked --workspace --no-fail-fast
       - run: cargo test --locked --workspace --no-fail-fast --features pictures
 
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic
+          - cargo test --locked --workspace --no-fail-fast
+          - cargo test --locked --workspace --no-fail-fast --features pictures
+          # The new test has to fail with the old line back.
+          - |
+            sed -i 's/link: shown.link.is_some(), at_login/link: self.link().is_some(), at_login/' src/menu.rs
+            git diff --exit-code src/menu.rs && exit 1
+            ! cargo test --locked what_the_menu_shows
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: ${{ matrix.run }}
+
   open:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -42,6 +64,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - run: cargo fmt --all --check
       - run: cargo build --locked
       - name: Open it and see what each thread is doing
         shell: pwsh
