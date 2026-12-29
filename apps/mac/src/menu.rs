@@ -46,7 +46,9 @@ impl Own {
     }
 
     fn now(&self) -> Now {
-        Now { signed_in: self.shown().signed_in, link: self.link().is_some(), at_login: login_item::is_on(&self.home, self.id) }
+        // Locked once: locking again before the first is let go would wait forever.
+        let shown = self.shown();
+        Now { signed_in: shown.signed_in, link: shown.link.is_some(), at_login: login_item::is_on(&self.home, self.id) }
     }
 
     fn toggle_login(&self, on: bool) {
@@ -225,6 +227,19 @@ fn set(name: &str, now: Now, cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_the_menu_shows_is_read_without_waiting_forever() {
+        let shown = Shown { signed_in: true, link: Some("https://book.example/sam".into()), ..Shown::default() };
+        let (tell, told) = std::sync::mpsc::channel();
+        // On a thread of its own, so a lock that never comes fails the test and doesn't hang it.
+        std::thread::spawn(move || {
+            let own = Own { id: "example.app", name: "Example", home: PathBuf::new(), shown: Arc::new(Mutex::new(shown)), ask: std::sync::mpsc::channel().0 };
+            let now = own.now();
+            tell.send((now.signed_in, now.link)).unwrap();
+        });
+        assert_eq!(told.recv_timeout(std::time::Duration::from_secs(5)), Ok((true, true)));
+    }
 
     #[test]
     fn only_a_different_server_signs_out() {
