@@ -21,7 +21,6 @@ futures = "0.3"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 notify-rust = "4.18.2"
 tray-icon = { version = "=0.24.2", default-features = false }
-security-framework = "3.7.0"
 sha2 = "0.11.0"
 # Without its `json` feature, which brings in a cookie store the app has no use for.
 ureq = { version = "3.3.0", default-features = false, features = ["native-tls"] }
@@ -34,6 +33,9 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "053d91cb14b5fd138
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "053d91cb14b5fd138f221ec02bd76efb15e7b2af", features = ["font-kit"] }
 serde_json = "1"
 ui = { path = "ui" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7.0"
 
 [features]
 # `cargo run --features pictures` saves Today with made-up rows, light and dark. Never in a shipped build.

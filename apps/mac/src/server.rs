@@ -80,8 +80,14 @@ pub fn server_from(text: &str) -> Option<String> {
 }
 
 /// The app's own folder, for what it keeps between launches. `id` is the bundle identifier.
+#[cfg(target_os = "macos")]
 pub fn folder(id: &str) -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| Path::new(&home).join("Library/Application Support").join(id))
+}
+
+#[cfg(windows)]
+pub fn folder(id: &str) -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|data| Path::new(&data).join(id))
 }
 
 /// The server to sign in to: the one the build was given, else the one typed before. None: ask for it.

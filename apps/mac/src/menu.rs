@@ -76,7 +76,7 @@ pub fn install(
     signed_out: impl Fn(bool, &mut App) + 'static,
     cx: &mut App,
 ) {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else { return };
+    let Some(home) = std::env::home_dir() else { return };
     let own = Rc::new(Own { id, name, home, shown, ask });
     // A moved app still opens at login.
     if own.now().at_login {

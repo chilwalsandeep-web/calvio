@@ -141,6 +141,7 @@ pub fn mark(name: &str, clicked: impl Fn() + Send + Sync + 'static) -> Result<Tr
 
 pub fn notify(id: &str, title: &str, body: &str) {
     // Fails after the first time, which is fine: it's the same app.
+    #[cfg(target_os = "macos")]
     let _ = notify_rust::set_application(id);
     if let Err(e) = notify_rust::Notification::new().summary(title).body(body).show() {
         eprintln!("the notification didn't show: {e}");

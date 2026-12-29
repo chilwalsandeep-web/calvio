@@ -65,6 +65,7 @@ fn main() {
         return;
     };
     // Held for the whole run, so no keychain box ever opens.
+    #[cfg(target_os = "macos")]
     let _quiet = signin::quiet_keychain();
 
     let shown = Arc::new(Mutex::new(Shown::default()));

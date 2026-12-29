@@ -8,8 +8,11 @@
 use crate::server::{Session, VERSION, agent, end_session, remember, server_from, token_ok};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD as B64};
+#[cfg(target_os = "macos")]
 use security_framework::item::{ItemClass, ItemSearchOptions, Reference, SearchResult};
+#[cfg(target_os = "macos")]
 use security_framework::os::macos::keychain::{KeychainUserInteractionLock, SecKeychain};
+#[cfg(target_os = "macos")]
 use security_framework::os::macos::passwords::find_generic_password;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -73,6 +76,7 @@ impl Attempts {
 
 /// Hold this for as long as the app runs, so no keychain box ever opens: a new build is refused what an older one
 /// saved, and signs in again.
+#[cfg(target_os = "macos")]
 pub fn quiet_keychain() -> Option<KeychainUserInteractionLock> {
     SecKeychain::disable_user_interaction().ok()
 }
@@ -124,12 +128,14 @@ pub fn ended(id: &str, session: &Session) {
 }
 
 /// `keychain` is None for the person's own; tests name their own file.
+#[cfg(target_os = "macos")]
 fn read(keychain: Option<&SecKeychain>, service: &str, account: &str) -> Option<String> {
     let (secret, _) = find_generic_password(keychain.map(std::slice::from_ref), service, account).ok()?;
     String::from_utf8(secret.to_owned()).ok()
 }
 
 /// Deletes without reading. Through the item itself: deleting by search is refused for one an older build made.
+#[cfg(target_os = "macos")]
 fn delete(keychain: Option<&SecKeychain>, service: &str, account: &str) {
     let mut entry = ItemSearchOptions::new();
     entry.class(ItemClass::generic_password()).service(service).account(account).load_refs(true);
@@ -144,11 +150,29 @@ fn delete(keychain: Option<&SecKeychain>, service: &str, account: &str) {
 }
 
 /// Saving over an entry reads it first, which fails on one an older build made, so it's deleted first.
+#[cfg(target_os = "macos")]
 fn write(keychain: Option<&SecKeychain>, service: &str, account: &str, token: &str) -> Result<(), String> {
     delete(keychain, service, account);
     let keychain = keychain.map_or_else(SecKeychain::default, |k| Ok(k.clone())).map_err(|e| e.to_string())?;
     keychain.set_generic_password(service, account, token.as_bytes()).map_err(|e| e.to_string())
 }
+
+// shortcut: nothing is kept on Windows yet, so nobody can sign in there. Use Windows Credential Manager.
+#[cfg(windows)]
+fn read(_: Option<&()>, _: &str, _: &str) -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+fn delete(_: Option<&()>, _: &str, _: &str) {}
+
+#[cfg(windows)]
+fn write(_: Option<&()>, _: &str, _: &str, _: &str) -> Result<(), String> {
+    Err(NOT_ON_WINDOWS.into())
+}
+
+#[cfg(windows)]
+const NOT_ON_WINDOWS: &str = "signing in doesn't work on Windows yet";
 
 /// What the browser's later visits ask of the app while it waits.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -191,9 +215,16 @@ pub fn sign_in(id: &str, folder: &Path, name: &str, server: &str, heard: impl Fn
     done
 }
 
+#[cfg(target_os = "macos")]
 fn open_in_browser(url: &str) -> Result<(), String> {
     let done = std::process::Command::new("/usr/bin/open").arg(url).status().map_err(|e| e.to_string())?;
     done.success().then_some(()).ok_or_else(|| "the browser didn't open".into())
+}
+
+/// Stops the sign-in before the browser opens, since it couldn't be kept.
+#[cfg(windows)]
+fn open_in_browser(_: &str) -> Result<(), String> {
+    Err(NOT_ON_WINDOWS.into())
 }
 
 fn sign_in_with(
@@ -370,6 +401,7 @@ mod tests {
 
     /// An entry made by another program stands in for one an older build saved. It lives in a keychain file of its own,
     /// made with a home of its own, so the person's keychains and their list are never touched.
+    #[cfg(target_os = "macos")]
     #[test]
     fn an_entry_this_build_may_not_read_is_replaced_without_a_question() {
         let _quiet = SecKeychain::disable_user_interaction().expect("questions off, or this test could open a box");
