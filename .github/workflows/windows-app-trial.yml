@@ -1,0 +1,49 @@
+# A trial on a fork, not for merging: what stops apps/mac building on Windows.
+name: Windows app trial
+
+on:
+  push:
+    branches: [windows-app-trial]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-app-trial
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: screen-library
+            packages: -p gpui -p gpui_platform
+          - part: shared-parts
+            packages: -p ui
+          - part: app
+            packages: -p calvio-mac --keep-going
+    name: ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/mac
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Versions
+        run: |
+          cmd //c ver
+          rustup toolchain install
+          rustc -Vv
+      - name: Download packages
+        run: time cargo fetch --locked --target x86_64-pc-windows-msvc
+      - name: Build
+        run: time cargo build --locked ${{ matrix.packages }}
+      - name: Disk space
+        if: always()
+        run: du -sh target ~/.cargo/registry ~/.cargo/git || true
