@@ -1,8 +1,9 @@
 //! The panel under the menu-bar mark. `menu_bar::panel` words it; this draws it and closes it.
 //! It is its own window that never brings the app forward, and goes when something else is clicked.
 
+#[cfg(target_os = "macos")]
+use std::ffi::c_void;
 use std::{
-    ffi::c_void,
     rc::Rc,
     sync::{Mutex, PoisonError},
     time::{Duration, Instant},
@@ -123,6 +124,7 @@ pub fn open(content: Content, name: SharedString, on: OnPress, cx: &mut App) -> 
 /// The screen the pointer is on, and how far along it.
 // shortcut: pressed with VoiceOver while the pointer is elsewhere, the panel opens under the pointer. Read the mark's
 // own place when that matters.
+#[cfg(target_os = "macos")]
 fn pointer() -> Option<(DisplayId, f64)> {
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -166,6 +168,12 @@ fn pointer() -> Option<(DisplayId, f64)> {
     // SAFETY: the id was just given by CoreGraphics.
     let area = unsafe { CGDisplayBounds(display) };
     Some((DisplayId::new(u64::from(display)), at.x - area.origin.x))
+}
+
+// shortcut: a click on the mark opens nothing on Windows yet. Ask Windows where the pointer is.
+#[cfg(windows)]
+fn pointer() -> Option<(DisplayId, f64)> {
+    None
 }
 
 fn quiet(text: impl Into<SharedString>, colours: Palette) -> gpui::Div {

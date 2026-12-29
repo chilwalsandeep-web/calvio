@@ -139,7 +139,7 @@ pub fn mark(name: &str, clicked: impl Fn() + Send + Sync + 'static) -> Result<Tr
     TrayIconBuilder::new().with_id("menu-bar").with_icon(icon).with_icon_as_template(true).with_tooltip(name).build().map_err(|e| e.to_string())
 }
 
-pub fn notify(id: &str, title: &str, body: &str) {
+pub fn notify(#[cfg_attr(windows, allow(unused_variables))] id: &str, title: &str, body: &str) {
     // Fails after the first time, which is fine: it's the same app.
     #[cfg(target_os = "macos")]
     let _ = notify_rust::set_application(id);
