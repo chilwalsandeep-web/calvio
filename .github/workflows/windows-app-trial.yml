@@ -1,4 +1,4 @@
-# A trial on a fork, not for merging: what stops apps/mac building on Windows.
+# A trial on a fork, not for merging: whether apps/mac builds and opens on Windows, and is unchanged on a Mac.
 name: Windows app trial
 
 on:
@@ -12,38 +12,60 @@ concurrency:
   group: windows-app-trial
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/mac
+
 jobs:
-  build:
+  checks:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: screen-library
-            packages: -p gpui -p gpui_platform
-          - part: shared-parts
-            packages: -p ui
-          - part: app
-            packages: -p calvio-mac --keep-going
-    name: ${{ matrix.part }}
-    runs-on: windows-latest
+        os: [windows-latest, macos-26]
+        run:
+          - cargo fmt --all --check
+          - cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic
+          - cargo test --locked --workspace --no-fail-fast
+          - cargo test --locked --workspace --no-fail-fast --features pictures
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-        working-directory: apps/mac
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Versions
+      - run: rustup toolchain install
+      - run: ${{ matrix.run }}
+
+  open:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: time cargo build --locked
+      - run: du -sh target ~/.cargo/registry ~/.cargo/git
+      - name: Open it
+        shell: pwsh
         run: |
-          cmd //c ver
-          rustup toolchain install
-          rustc -Vv
-      - name: Download packages
-        run: time cargo fetch --locked --target x86_64-pc-windows-msvc
-      - name: Build
-        run: time cargo build --locked ${{ matrix.packages }}
-      - name: Disk space
+          $env:CALVIO_LAUNCH_TRACE = "1"
+          $env:RUST_BACKTRACE = "1"
+          $app = Start-Process target/debug/calvio.exe -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          Start-Sleep 15
+          $app.Refresh()
+          "still running: $(-not $app.HasExited)  exit code: $($app.ExitCode)  window: '$($app.MainWindowTitle)'"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD/opened.png")
+          if (-not $app.HasExited) { Stop-Process $app }
+          Start-Sleep 1
+          Get-Content err.txt, out.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        run: du -sh target ~/.cargo/registry ~/.cargo/git || true
+        with:
+          name: opened
+          path: apps/mac/opened.png
