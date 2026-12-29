@@ -18,7 +18,11 @@ defaults:
 
 jobs:
   mac:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,44 +43,36 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - run: cargo build --locked
-      - name: Open it both ways
+      - name: Open it and see what each thread is doing
         shell: pwsh
+        timeout-minutes: 8
         run: |
-          Add-Type -AssemblyName System.Drawing
-          Add-Type -Namespace Trial -Name Win -MemberDefinition @'
-          [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr into, uint flags);
-          [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Area area);
-          [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-          public struct Area { public int Left, Top, Right, Bottom; }
-          '@
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           (Get-CimInstance Win32_VideoController).Name
+          $cdb = "C:/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
+          "debugger here: $(Test-Path $cdb)"
           $env:CALVIO_LAUNCH_TRACE = "1"
           $env:RUST_BACKTRACE = "1"
           foreach ($way in "0", "1") {
             $env:GPUI_DISABLE_DIRECT_COMPOSITION = $way
             $app = Start-Process target/debug/calvio.exe -PassThru -NoNewWindow -RedirectStandardError "err$way.txt" -RedirectStandardOutput "out$way.txt"
-            Start-Sleep 40
-            $app.Refresh()
-            "way ${way}: still running $(-not $app.HasExited), code $($app.ExitCode), window '$($app.MainWindowTitle)', answering $($app.Responding), cpu $($app.CPU)"
-            $window = $app.MainWindowHandle
-            [void][Trial.Win]::SetForegroundWindow($window)
-            Start-Sleep 2
-            $area = New-Object Trial.Win+Area
-            [void][Trial.Win]::GetWindowRect($window, [ref]$area)
-            "size $($area.Right - $area.Left) by $($area.Bottom - $area.Top)"
-            $picture = New-Object System.Drawing.Bitmap ([Math]::Max(1, $area.Right - $area.Left)), ([Math]::Max(1, $area.Bottom - $area.Top))
-            $graphics = [System.Drawing.Graphics]::FromImage($picture)
-            $into = $graphics.GetHdc()
-            [void][Trial.Win]::PrintWindow($window, $into, 2)
-            $graphics.ReleaseHdc($into)
-            $picture.Save("$PWD/window$way.png")
-            $graphics.CopyFromScreen($area.Left, $area.Top, 0, 0, $picture.Size)
+            foreach ($at in 5, 20) {
+              Start-Sleep $at
+              $app.Refresh()
+              "way $way after ${at} more seconds: running $(-not $app.HasExited), answering $($app.Responding), cpu $($app.CPU)"
+              if (Test-Path $cdb) { & $cdb -pv -p $app.Id -y "$PWD/target/debug" -c "~*kn 80; qd" > "stacks$way-$at.txt" }
+            }
+            $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
             $picture.Save("$PWD/screen$way.png")
-            if (-not $app.HasExited) { Stop-Process $app; Start-Sleep 1 }
+            if (-not $app.HasExited) { Stop-Process $app -Force; Start-Sleep 1 }
             Get-Content "err$way.txt", "out$way.txt"
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: opened
-          path: apps/mac/*.png
+          path: |
+            apps/mac/*.png
+            apps/mac/*.txt
