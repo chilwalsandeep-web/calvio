@@ -1,14 +1,13 @@
 //! What people change in a team, for its admins. Which tools count, and who may read it, is decided in TypeScript.
 
-use serde::ser::SerializeMap;
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 use slots::DAY;
 use wasm_bindgen::prelude::*;
 
 use crate::d1::{D1Database, Statement, first, num, opt, rows, run, statement};
-use crate::{failed, iso, json, parse, text_of, trim, truthy};
+use crate::{Ordered, failed, iso, json, parse, text_of, trim, truthy};
 
 const KEEP_DAYS: i64 = 365;
 const PAGE: usize = 50;
@@ -18,42 +17,8 @@ const TO_BOOK: &str = "SELECT e.team_id AS team, e.title AS target FROM team_pag
 const BOOKED: &str = "SELECT e.team_id AS team, e.title AS target, b.user_id AS member, b.start_utc AS start FROM bookings b JOIN event_types e ON e.id = b.event_type_id WHERE b.id = ? AND e.team_id IS NOT NULL";
 const TYPE: &str = "SELECT team_id AS team, title AS target FROM event_types WHERE id = ?1 AND active = 1 AND team_id IS NOT NULL UNION ALL SELECT team_id, json_extract(fields, '$.title') FROM managed_types WHERE id = ?1";
 
-/// An event type's settings in the database's order, each as its own JSON, so a change is told by comparing text.
-#[derive(Default)]
-struct Settings(Vec<(String, Box<RawValue>)>);
-impl<'de> Deserialize<'de> for Settings {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct InOrder;
-        impl<'de> de::Visitor<'de> for InOrder {
-            type Value = Settings;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("an object")
-            }
-            fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Settings, A::Error> {
-                let mut all = Vec::new();
-                while let Some(entry) = map.next_entry()? {
-                    all.push(entry);
-                }
-                Ok(Settings(all))
-            }
-        }
-        d.deserialize_map(InOrder)
-    }
-}
-impl Serialize for Settings {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut map = s.serialize_map(Some(self.0.len()))?;
-        for (k, v) in &self.0 {
-            map.serialize_entry(k, v)?;
-        }
-        map.end()
-    }
-}
-impl Settings {
-    fn get(&self, key: &str) -> Option<&str> {
-        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v.get())
-    }
-}
+/// An event type's settings, each as its own JSON, so a change is told by comparing text.
+type Settings = Ordered<Box<RawValue>>;
 
 /// Before a change, to tell what's different after.
 #[derive(Serialize, Deserialize)]
@@ -90,18 +55,13 @@ async fn settings(db: &D1Database, id: &str) -> Result<Settings, JsValue> {
     // Through JavaScript's own JSON, so the same settings are always the same text.
     let mut all: Settings = parse(&String::from(js_sys::JSON::stringify(&js_sys::JSON::parse(&m.fields)?)?))?;
     for (k, v) in [("locked", m.locked), ("members", m.members)] {
-        let v = serde_json::value::to_raw_value(&v).map_err(|e| failed(&e))?;
-        // One that's there keeps its place.
-        match all.0.iter_mut().find(|(had, _)| had == k) {
-            Some((_, was)) => *was = v,
-            None => all.0.push((k.into(), v)),
-        }
+        all.set(k.into(), serde_json::value::to_raw_value(&v).map_err(|e| failed(&e))?);
     }
     Ok(all)
 }
 
 fn differs(before: &Settings, after: &Settings) -> String {
-    let changed = after.0.iter().filter(|(k, v)| !matches!(k.as_str(), "kept_at" | "release_since") && before.get(k) != Some(v.get()));
+    let changed = after.0.iter().filter(|(k, v)| !matches!(k.as_str(), "kept_at" | "release_since") && before.get(k).map(|b| b.get()) != Some(v.get()));
     let said: Vec<_> = changed
         .map(|(k, _)| match k.as_str() {
             "slug" => "link".into(),

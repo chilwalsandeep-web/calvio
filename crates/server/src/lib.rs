@@ -8,13 +8,15 @@ mod d1;
 mod forms;
 mod http;
 mod insights;
+mod polls;
 mod team_log;
 mod telemetry;
 mod visits;
 mod words;
 mod workflows;
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de, de::DeserializeOwned};
 use serde_json::Value;
 use slots::ics::{civil_from_days, days_from_civil};
 use slots::{DAY, Zone};
@@ -45,6 +47,8 @@ extern "C" {
     fn js_text(v: &JsValue) -> String;
     #[wasm_bindgen(js_namespace = crypto, js_name = randomUUID)]
     fn random_uuid() -> String;
+    #[wasm_bindgen(js_namespace = console, js_name = error)]
+    fn log_error(what: &str, why: &JsValue);
 
     /// The server's settings and what it runs on.
     #[wasm_bindgen(typescript_type = "Env")]
@@ -223,6 +227,54 @@ fn most_first<T>(list: Vec<T>, of: impl Fn(&T) -> (i64, &str)) -> Vec<T> {
         .collect();
     keyed.sort_by(|(n, a, _), (m, b, _)| m.cmp(n).then_with(|| by_name(a, b).total_cmp(&0.0)));
     keyed.into_iter().map(|(.., t)| t).collect()
+}
+
+/// An object whose keys keep the order they came in.
+struct Ordered<T>(Vec<(String, T)>);
+impl<T> Default for Ordered<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+impl<T> Ordered<T> {
+    fn get(&self, key: &str) -> Option<&T> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    }
+    /// One that's there keeps its place.
+    fn set(&mut self, key: String, value: T) {
+        match self.0.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, v)) => *v = value,
+            None => self.0.push((key, value)),
+        }
+    }
+}
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Ordered<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct InOrder<T>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>> de::Visitor<'de> for InOrder<T> {
+            type Value = Ordered<T>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an object")
+            }
+            fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Ordered<T>, A::Error> {
+                let mut all = Vec::new();
+                while let Some(entry) = map.next_entry()? {
+                    all.push(entry);
+                }
+                Ok(Ordered(all))
+            }
+        }
+        d.deserialize_map(InOrder(std::marker::PhantomData))
+    }
+}
+impl<T: Serialize> Serialize for Ordered<T> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut map = s.serialize_map(Some(self.0.len()))?;
+        for (k, v) in &self.0 {
+            map.serialize_entry(k, v)?;
+        }
+        map.end()
+    }
 }
 
 /// A JavaScript object with these in it.

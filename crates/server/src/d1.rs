@@ -50,6 +50,11 @@ pub async fn first<T: DeserializeOwned>(db: &D1Database, sql: &str, bind: &[JsVa
     parse(&String::from(js_sys::JSON::stringify(&statement(db, sql, bind)?.first_of().await?)?))
 }
 
+/// The same, as JavaScript has it.
+pub async fn first_object(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Option<JsValue>, JsValue> {
+    Ok(Some(statement(db, sql, bind)?.first_of().await?).filter(|r| !r.is_null()))
+}
+
 /// All of them or none.
 pub async fn batch(db: &D1Database, all: Vec<Statement>) -> Result<(), JsValue> {
     db.all_at_once(all).await.map(|_| ())

@@ -18,9 +18,23 @@ export function add_workflow(env: Env, user: User, a: string): Promise<string>;
  */
 export function all_forms(db: D1Database, user: User): Promise<any>;
 
+/**
+ * Every poll with its times and answers, for the owner's export.
+ */
+export function all_polls(db: D1Database, owner: User): Promise<string>;
+
 export function check_workflow(env: Env, user: User, a: string, cur?: string | null): Promise<string>;
 
+export function close_poll(db: D1Database, owner: User, id: string, confirmed: boolean): Promise<string>;
+
+/**
+ * Books one of the poll's times for the people picked, or for everyone who said yes or if needed. Each email is invited once. Unconfirmed, says who that would be.
+ */
+export function confirm_poll(env: Env, owner: User, a: string, confirmed: boolean): Promise<string>;
+
 export function create_form(env: Env, user: User, a: string): Promise<any>;
+
+export function create_poll(env: Env, owner: User, a: string): Promise<string>;
 
 /**
  * Without confirm it only says what would go. Bookings made from the form keep their copy of the answers.
@@ -46,6 +60,11 @@ export function forget_in_logs(db: D1Database, user: string, name: string, handl
 
 export function form_of(db: D1Database, user: User, id: string): Promise<string>;
 
+/**
+ * One poll with everyone's answers, for its owner.
+ */
+export function get_poll(env: Env, owner: User, id: string): Promise<string>;
+
 export function get_workflow(db: D1Database, user: User, id: string): Promise<string>;
 
 /**
@@ -54,6 +73,11 @@ export function get_workflow(db: D1Database, user: User, id: string): Promise<st
 export function insights(db: D1Database, ask: string): Promise<string>;
 
 export function list_forms(env: Env, user: User): Promise<any[]>;
+
+/**
+ * Newest first, with how many people answered.
+ */
+export function list_polls(env: Env, owner: User): Promise<string>;
 
 /**
  * What visitors answered, newest first, a page at a time.
@@ -138,16 +162,33 @@ export function test_workflow(env: Env, user: User, a: string): Promise<string>;
  */
 export function tidy_forms(db: D1Database, before: number): Promise<void>;
 
+/**
+ * Closes polls whose times have all passed, and deletes answers a while after a poll is over.
+ */
+export function tidy_polls(db: D1Database, now: number): Promise<void>;
+
 export function tidy_team_log(db: D1Database, now: number): Promise<void>;
 
 export function update_form(env: Env, user: User, a: string): Promise<any>;
 
+export function update_poll(env: Env, owner: User, a: string): Promise<string>;
+
 export function update_workflow(env: Env, user: User, a: string): Promise<string>;
+
+/**
+ * What the poll's page shows, or null when the link is wrong. `edit` is the private part of a link that changes one answer.
+ */
+export function view_poll(env: Env, token: string, edit?: string | null): Promise<any>;
 
 /**
  * For the account export: each event type over everything that's kept, under the same rules as the screen. Asked for all of them at once.
  */
 export function visit_export(db: D1Database, owner_id: string, now: number): Promise<string>;
+
+/**
+ * Takes an answer, or changes one through its private link. Nothing is emailed: an address typed here isn't checked.
+ */
+export function vote(env: Env, token: string, a: string): Promise<string>;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -156,16 +197,22 @@ export interface InitOutput {
     readonly about_team: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly add_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly all_forms: (a: any, b: any) => any;
+    readonly all_polls: (a: any, b: any) => any;
     readonly check_workflow: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
+    readonly close_poll: (a: any, b: any, c: number, d: number, e: number) => any;
+    readonly confirm_poll: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly create_form: (a: any, b: any, c: number, d: number) => any;
+    readonly create_poll: (a: any, b: any, c: number, d: number) => any;
     readonly delete_form: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly fill_text: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
     readonly find_form: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly forget_in_logs: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly form_of: (a: any, b: any, c: number, d: number) => any;
+    readonly get_poll: (a: any, b: any, c: number, d: number) => any;
     readonly get_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly insights: (a: any, b: number, c: number) => any;
     readonly list_forms: (a: any, b: any) => any;
+    readonly list_polls: (a: any, b: any) => any;
     readonly list_responses: (a: any, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => any;
     readonly list_team_log: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly list_workflows: (a: any, b: any) => any;
@@ -184,16 +231,21 @@ export interface InitOutput {
     readonly test_form: (a: any, b: any, c: number, d: number, e: any) => any;
     readonly test_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly tidy_forms: (a: any, b: number) => any;
+    readonly tidy_polls: (a: any, b: number) => any;
     readonly tidy_team_log: (a: any, b: number) => any;
     readonly update_form: (a: any, b: any, c: number, d: number) => any;
+    readonly update_poll: (a: any, b: any, c: number, d: number) => any;
     readonly update_workflow: (a: any, b: any, c: number, d: number) => any;
+    readonly view_poll: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly visit_export: (a: any, b: number, c: number, d: number) => any;
+    readonly vote: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___alloc_e55a19737d9c830c___string__String__bool__true_: (a: number, b: number, c: number, d: number) => number;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_js_sys_e93048d528382ccb___Set___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__44: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__55: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Array__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Array__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__52: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___JsString__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___server_79a5563a6747d0___d1__Ran__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___wasm_bindgen_a77100e664988d18___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Promise__true_: (a: number, b: number) => any;
