@@ -354,22 +354,22 @@ pub async fn remove_workflow(db: D1Database, user: User, id: String) -> Result<(
 
 /// What an email says about a booking.
 #[derive(Deserialize)]
-struct Booking {
+pub struct Booking {
     #[serde(default)]
-    id: String,
+    pub id: String,
     #[serde(default)]
-    user_id: String,
-    start_utc: f64,
+    pub user_id: String,
+    pub start_utc: f64,
     end_utc: f64,
     guest_name: String,
     guest_email: String,
     meet_url: Option<String>,
     /// As it's kept, in JSON.
     location: Option<String>,
-    guest_tz: Option<String>,
-    guest_lang: Option<String>,
-    origin: Option<String>,
-    scheduled_at: Option<i64>,
+    pub guest_tz: Option<String>,
+    pub guest_lang: Option<String>,
+    pub origin: Option<String>,
+    pub scheduled_at: Option<i64>,
 }
 impl Booking {
     fn sample(start: f64, origin: String) -> Self {
@@ -463,16 +463,11 @@ fn in_one_line(text: &str) -> String {
     out
 }
 
-fn text_for(body: &str, user: &User, event: &str, b: &Booking, site: &str, token: &str) -> Result<JsString, JsValue> {
+/// One text to a guest with its variables filled in, and how to stop them. token: what ends their private link.
+pub fn text_for(body: &str, user: &User, event: &str, b: &Booking, site: &str, token: &str) -> Result<JsString, JsValue> {
     let said = in_one_line(&Values::of(&[body], true, user, event, b, site)?.fill(body).replace(MANAGE, token));
     // Cut by JavaScript, as the cut can fall inside an emoji.
     Ok(JsString::from(format!("{} {}", trim(&said), say("Reply STOP to end texts.", &[])?)).slice(0, 640))
-}
-
-/// One text to a guest with its variables filled in, and how to stop them. token: what ends their private link.
-#[wasm_bindgen(unchecked_return_type = "string")]
-pub fn fill_text(body: &str, user: &User, event: &str, booking: &str, site: &str, token: &str) -> Result<JsString, JsValue> {
-    text_for(body, user, event, &parse(booking)?, site, token)
 }
 
 fn sample_segments(body: &str, user: &User) -> Result<usize, JsValue> {

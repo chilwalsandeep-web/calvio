@@ -42,10 +42,18 @@ extern "C" {
     #[wasm_bindgen(method, getter)]
     pub fn password(this: &Url) -> String;
 
-    #[wasm_bindgen(typescript_type = "URLSearchParams")]
+    #[wasm_bindgen(js_name = URLSearchParams, typescript_type = "URLSearchParams")]
     pub type UrlSearchParams;
+    #[wasm_bindgen(constructor, js_class = "URLSearchParams")]
+    pub fn new(text: &str) -> UrlSearchParams;
     #[wasm_bindgen(method)]
     pub fn get(this: &UrlSearchParams, name: &str) -> Option<String>;
+    #[wasm_bindgen(method, js_name = getAll)]
+    pub fn get_all(this: &UrlSearchParams, name: &str) -> Vec<String>;
+    #[wasm_bindgen(method)]
+    pub fn append(this: &UrlSearchParams, name: &str, value: &str);
+    #[wasm_bindgen(method)]
+    pub fn keys(this: &UrlSearchParams) -> js_sys::Iterator;
 }
 
 /// Gives up after 10 seconds. stay: a redirect is the answer, and isn't followed.

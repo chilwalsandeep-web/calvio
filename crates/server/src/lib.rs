@@ -17,6 +17,7 @@ mod mails;
 mod polls;
 mod team_log;
 mod telemetry;
+mod texts;
 mod visits;
 mod words;
 mod workflows;
@@ -103,6 +104,8 @@ extern "C" {
     fn own_address(this: &Plan) -> JsValue;
     #[wasm_bindgen(method, getter)]
     fn upgrade_url(this: &Plan) -> JsValue;
+    #[wasm_bindgen(method, getter)]
+    fn texts(this: &Plan) -> JsValue;
     type Room;
     #[wasm_bindgen(method, getter)]
     fn max(this: &Room) -> f64;

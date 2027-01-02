@@ -1,6 +1,6 @@
 // Emails owners write themselves: before a meeting, after it, or when the guest didn't show up. They go through the same outbox as the rest.
 // Rust does the work (crates/server/src/workflows.rs).
-import { UserError, type Booking, type Env, type User } from "../bookings/booking.ts";
+import { UserError, type Env, type User } from "../bookings/booking.ts";
 import { mailer, type Mail, type Sender } from "../mail/email.ts";
 import { ask, forRust, now, run } from "../rust/engine.ts";
 
@@ -33,11 +33,6 @@ export async function removeWorkflow(env: Env, user: User, id: unknown) {
   await run((rust) => rust.remove_workflow(env.DB, user, String(id ?? "")));
   return { id: String(id), removed: true };
 }
-
-type Sent = Pick<Booking, "start_utc" | "end_utc" | "guest_name" | "guest_email" | "meet_url" | "location"> & { guest_tz?: string | null; origin?: string | null; site?: string };
-/** One text to a guest with its variables filled in, and how to stop them. manage: their private link. */
-export const fillText = (body: string, user: User, event: string, b: Sent, manage: string) =>
-  now((rust) => rust.fill_text(body, user, event, forRust({ ...b, location: b.location && JSON.stringify(b.location) }), b.site ?? b.origin ?? "", manage.split("/").pop()!));
 
 /** Sends a sample to the owner's own address, never one that's passed in. */
 export async function testWorkflow(env: Env, user: User, a: { id?: unknown; subject?: unknown; body?: unknown; send_to?: unknown }, send: Sender = mailer(env)) {

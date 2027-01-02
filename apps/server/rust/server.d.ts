@@ -55,6 +55,11 @@ export function check_hook_events(v: string): string[];
  */
 export function check_hook_url(v: string, env: Env): string;
 
+/**
+ * Refuses a ticked box whose number can't be right, before anything is booked.
+ */
+export function check_phone(phone: string): void;
+
 export function check_workflow(env: Env, user: User, a: string, cur?: string | null): Promise<string>;
 
 export function close_poll(db: D1Database, owner: User, id: string, confirmed: boolean): Promise<string>;
@@ -63,6 +68,16 @@ export function close_poll(db: D1Database, owner: User, id: string, confirmed: b
  * Books one of the poll's times for the people picked, or for everyone who said yes or if needed. Each email is invited once. Unconfirmed, says who that would be.
  */
 export function confirm_poll(env: Env, owner: User, a: string, confirmed: boolean): Promise<string>;
+
+/**
+ * a: JSON of what was sent.
+ */
+export function connect_texts(env: Env, user: User, a: string): Promise<string>;
+
+/**
+ * What the guest reads next to the box, kept with their yes.
+ */
+export function consent_words(user: User): string;
 
 export function create_form(env: Env, user: User, a: string): Promise<any>;
 
@@ -77,6 +92,8 @@ export function delete_form(db: D1Database, user: User, id: string, confirm: boo
  * Takes one delivery event and gives the status to answer with. Anything but 2xx makes Resend try again later.
  */
 export function delivery_event(env: Env, id: string, at: string, signatures: string, body: string): Promise<number>;
+
+export function disconnect_texts(env: Env, user: User, confirm: boolean): Promise<string>;
 
 /**
  * The owner whose pages a request on this address may show. None: the address isn't live here.
@@ -94,11 +111,6 @@ export function drop_invite_link(text: string): string;
 export function drop_move_words(text: string, lang?: string | null): string;
 
 export function email_on(env: Env): boolean;
-
-/**
- * One text to a guest with its variables filled in, and how to stop them. token: what ends their private link.
- */
-export function fill_text(body: string, user: User, event: string, booking: string, site: string, token: string): string;
 
 /**
  * The form at a public address, or null.
@@ -136,6 +148,11 @@ export function forget_domain(env: Env, user_id: string): Promise<void>;
  */
 export function forget_in_logs(db: D1Database, user: string, name: string, handles: string[]): Promise<D1PreparedStatement[]>;
 
+/**
+ * The key goes, and with it any text still on its way. Numbers that said stop are kept, in case the owner connects again.
+ */
+export function forget_texts(env: Env, user_id: string): Promise<void>;
+
 export function form_of(db: D1Database, user: User, id: string): Promise<string>;
 
 export function get_domain(env: Env, user: User): Promise<string>;
@@ -172,6 +189,11 @@ export function insights(db: D1Database, ask: string): Promise<string>;
  * The last line of a calendar invitation: the guest's own link. fixed: they can only cancel.
  */
 export function invite_line(env: Env, user: User, booking: string, lang: string | null | undefined, fixed: boolean): Promise<string | undefined>;
+
+/**
+ * Keeps a guest's yes for the meetings they just booked. For a country that isn't on, nothing is kept and no text goes.
+ */
+export function keep_yes(env: Env, user: User, et: string, team: boolean, bookings: string[], phone: string, lang?: string | null): Promise<boolean>;
 
 /**
  * What guests' private links are made with.
@@ -229,6 +251,10 @@ export function notify(env: Env, kind: string, booking: string, extra: string, a
  */
 export function out_of_calls(e: any): boolean;
 
+export function polite(at: number, tz: string): boolean;
+
+export function polite_at(at: number, tz: string): number;
+
 /**
  * What the booking page can fill in already: name, email, phone, and any question with the same words.
  */
@@ -273,6 +299,11 @@ export function queue_workflows(env: Env, until: number): Promise<void>;
  */
 export function receive_report(db: D1Database, sent: string, methods: string[], ip: string): Promise<void>;
 
+/**
+ * A delivery report, or a guest's reply. false: it isn't signed with that owner's token, so it's refused.
+ */
+export function receive_text(env: Env, hook_key: string, url: string, body: string, signature: string): Promise<boolean>;
+
 export function remove_domain(env: Env, user: User, confirm: boolean): Promise<string>;
 
 export function remove_webhook(db: D1Database, user: User, id: string): Promise<void>;
@@ -311,6 +342,11 @@ export function segments(text: string): number;
 export function send_by_resend(env: Env, mail: string, key: string): Promise<any>;
 
 export function send_mail(env: Env, mail: string, key: string): Promise<any>;
+
+/**
+ * Sends the text reminders that are due. The key holds the meeting time and when it was set, so each goes once per time and a move starts over.
+ */
+export function send_texts(env: Env, at: number): Promise<void>;
 
 /**
  * The sender line with another name on the server's own address. Anything that could end the name early is dropped.
@@ -362,6 +398,21 @@ export function test_form(env: Env, user: User, a: string, answers: any): Promis
 export function test_workflow(env: Env, user: User, a: string): Promise<string>;
 
 /**
+ * team: the event type is a team's.
+ */
+export function text_codes(env: Env, user: User, et: string, team: boolean): Promise<string[] | undefined>;
+
+/**
+ * origin: where Twilio is told to report replies.
+ */
+export function text_setup(env: Env, user: User, origin: string): Promise<string>;
+
+/**
+ * Everything kept about an owner's texts, for their export. The key itself never leaves.
+ */
+export function texts_of(env: Env, user: User): Promise<string>;
+
+/**
  * Deletes answers of visitors who never booked from before then, some at a time.
  */
 export function tidy_forms(db: D1Database, before: number): Promise<void>;
@@ -382,6 +433,8 @@ export { told2 as told }
 export function update_form(env: Env, user: User, a: string): Promise<any>;
 
 export function update_poll(env: Env, owner: User, a: string): Promise<string>;
+
+export function update_texts(env: Env, user: User, a: string): Promise<string>;
 
 export function update_webhook(env: Env, user: User, id: string, a: string): Promise<string>;
 
@@ -427,24 +480,28 @@ export interface InitOutput {
     readonly check_domains: (a: any, b: number) => any;
     readonly check_hook_events: (a: number, b: number) => [number, number, number, number];
     readonly check_hook_url: (a: number, b: number, c: any) => [number, number, number, number];
+    readonly check_phone: (a: number, b: number) => [number, number];
     readonly check_workflow: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
     readonly close_poll: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly confirm_poll: (a: any, b: any, c: number, d: number, e: number) => any;
+    readonly connect_texts: (a: any, b: any, c: number, d: number) => any;
+    readonly consent_words: (a: any) => [number, number, number, number];
     readonly create_form: (a: any, b: any, c: number, d: number) => any;
     readonly create_poll: (a: any, b: any, c: number, d: number) => any;
     readonly delete_form: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly delivery_event: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly disconnect_texts: (a: any, b: any, c: number) => any;
     readonly domain_owner: (a: any, b: number, c: number) => any;
     readonly drop_invite_link: (a: number, b: number) => [number, number];
     readonly drop_move_words: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly email_on: (a: any) => number;
-    readonly fill_text: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
     readonly find_form: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly flush: (a: any, b: number, c: number, d: number) => any;
     readonly flush_hooks: (a: any, b: number, c: number, d: number) => any;
     readonly fold: (a: number, b: number) => [number, number];
     readonly forget_domain: (a: any, b: number, c: number) => any;
     readonly forget_in_logs: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly forget_texts: (a: any, b: number, c: number) => any;
     readonly form_of: (a: any, b: any, c: number, d: number) => any;
     readonly get_domain: (a: any, b: any) => any;
     readonly get_poll: (a: any, b: any, c: number, d: number) => any;
@@ -456,6 +513,7 @@ export interface InitOutput {
     readonly ics_time: (a: number) => [number, number];
     readonly insights: (a: any, b: number, c: number) => any;
     readonly invite_line: (a: any, b: any, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly keep_yes: (a: any, b: any, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => any;
     readonly link_key: (a: any) => [number, number];
     readonly list_forms: (a: any, b: any) => any;
     readonly list_polls: (a: any, b: any) => any;
@@ -470,6 +528,8 @@ export interface InitOutput {
     readonly mark_no_show: (a: any, b: any, c: number, d: number) => any;
     readonly notify: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly out_of_calls: (a: any) => number;
+    readonly polite: (a: number, b: number, c: number) => number;
+    readonly polite_at: (a: number, b: number, c: number) => number;
     readonly prefill: (a: number, b: number, c: any) => [number, number, number];
     readonly prune_hooks: (a: any, b: number) => any;
     readonly public_url: (a: number, b: number, c: any, d: number, e: number, f: number) => [number, number, number];
@@ -479,6 +539,7 @@ export interface InitOutput {
     readonly queue_reminders: (a: any) => any;
     readonly queue_workflows: (a: any, b: number) => any;
     readonly receive_report: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly receive_text: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly remove_domain: (a: any, b: any, c: number) => any;
     readonly remove_webhook: (a: any, b: any, c: number, d: number) => any;
     readonly remove_workflow: (a: any, b: any, c: number, d: number) => any;
@@ -489,6 +550,7 @@ export interface InitOutput {
     readonly segments: (a: number, b: number) => number;
     readonly send_by_resend: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly send_mail: (a: any, b: number, c: number, d: number, e: number) => any;
+    readonly send_texts: (a: any, b: number) => any;
     readonly sender_line: (a: number, b: number, c: number, d: number) => [number, number];
     readonly sends_as_owner: (a: any, b: any) => any;
     readonly set_domain: (a: any, b: any, c: number, d: number, e: number) => any;
@@ -500,12 +562,16 @@ export interface InitOutput {
     readonly submit_form: (a: any, b: number, c: number, d: number, e: number, f: any) => any;
     readonly test_form: (a: any, b: any, c: number, d: number, e: any) => any;
     readonly test_workflow: (a: any, b: any, c: number, d: number) => any;
+    readonly text_codes: (a: any, b: any, c: number, d: number, e: number) => any;
+    readonly text_setup: (a: any, b: any, c: number, d: number) => any;
+    readonly texts_of: (a: any, b: any) => any;
     readonly tidy_forms: (a: any, b: number) => any;
     readonly tidy_polls: (a: any, b: number) => any;
     readonly tidy_team_log: (a: any, b: number) => any;
     readonly told: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly update_form: (a: any, b: any, c: number, d: number) => any;
     readonly update_poll: (a: any, b: any, c: number, d: number) => any;
+    readonly update_texts: (a: any, b: any, c: number, d: number) => any;
     readonly update_webhook: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
     readonly update_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly view_poll: (a: any, b: number, c: number, d: number, e: number) => any;
@@ -516,10 +582,10 @@ export interface InitOutput {
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___alloc_e55a19737d9c830c___string__String__bool__true_: (a: number, b: number, c: number, d: number) => number;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_js_sys_e93048d528382ccb___Set___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Plan___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Plan___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__109: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Plan___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__122: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__105: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__106: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__118: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__119: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___server_79a5563a6747d0___d1__Ran__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___wasm_bindgen_a77100e664988d18___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];

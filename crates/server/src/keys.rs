@@ -16,8 +16,9 @@ extern "C" {
     fn fill_random(into: &Uint8Array);
     #[wasm_bindgen(js_namespace = ["crypto", "subtle"], js_name = verify, catch)]
     async fn verify_with(how: &str, key: &Key, mac: &Uint8Array, data: &Uint8Array) -> Result<JsValue, JsValue>;
-    /// Each letter is one byte.
-    fn btoa(bytes: &str) -> String;
+    /// Each letter is one byte. Refuses a letter that can't be.
+    #[wasm_bindgen(catch)]
+    pub fn btoa(bytes: &str) -> Result<String, JsValue>;
     #[wasm_bindgen(catch)]
     fn atob(text: &str) -> Result<String, JsValue>;
 }
@@ -43,7 +44,7 @@ pub fn bytes_of(text: &str) -> Result<Vec<u8>, JsValue> {
 }
 
 pub fn base64(bytes: &[u8]) -> String {
-    btoa(&bytes.iter().map(|b| char::from(*b)).collect::<String>())
+    btoa(&bytes.iter().map(|b| char::from(*b)).collect::<String>()).unwrap_or_default()
 }
 
 /// So many random bytes.
