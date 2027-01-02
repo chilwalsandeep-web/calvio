@@ -6,6 +6,7 @@
 
 mod address;
 mod d1;
+mod domains;
 mod forms;
 mod hooks;
 mod http;
@@ -94,6 +95,14 @@ extern "C" {
     /// Refuses when the owner's plan has no room for one more. None: the plan has no limit.
     #[wasm_bindgen(js_name = needRoom, catch)]
     async fn need_room(env: &Env, user: &words::User, meter: &str) -> Result<Option<Room>, JsValue>;
+    /// The owner's plan. None: this server has no plans.
+    #[wasm_bindgen(js_name = planOf, catch)]
+    async fn plan_of(env: &Env, user: &words::User) -> Result<Option<Plan>, JsValue>;
+    type Plan;
+    #[wasm_bindgen(method, getter)]
+    fn own_address(this: &Plan) -> JsValue;
+    #[wasm_bindgen(method, getter)]
+    fn upgrade_url(this: &Plan) -> JsValue;
     type Room;
     #[wasm_bindgen(method, getter)]
     fn max(this: &Room) -> f64;

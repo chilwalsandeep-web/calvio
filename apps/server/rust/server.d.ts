@@ -43,6 +43,11 @@ export function calendar_invites(event?: string | null): boolean;
  */
 export function check_after(v: string, env: Env): string;
 
+/**
+ * The five minute job: addresses not live yet are looked at each run, live ones once a day, and one that hasn't worked for 7 days is let go.
+ */
+export function check_domains(env: Env, at: number): Promise<void>;
+
 export function check_hook_events(v: string): string[];
 
 /**
@@ -72,6 +77,11 @@ export function delete_form(db: D1Database, user: User, id: string, confirm: boo
  * Takes one delivery event and gives the status to answer with. Anything but 2xx makes Resend try again later.
  */
 export function delivery_event(env: Env, id: string, at: string, signatures: string, body: string): Promise<number>;
+
+/**
+ * The owner whose pages a request on this address may show. None: the address isn't live here.
+ */
+export function domain_owner(env: Env, host: string): Promise<User | undefined>;
 
 /**
  * For an entry a second guest is about to read: the first one's link stops working there.
@@ -115,6 +125,11 @@ export function flush_hooks(env: Env, limit: number, ids?: string[] | null): Pro
 export function fold(line: string): string;
 
 /**
+ * For closing an account: the address goes first, so it isn't left at Cloudflare.
+ */
+export function forget_domain(env: Env, user_id: string): Promise<void>;
+
+/**
  * Takes someone out of the logs of teams they were in, for when their account is deleted: the lines stay, but nothing in them says who it was.
  * Titles and addresses are typed by hand, so one with their name in it goes. Better one too many than their name left behind.
  * The statements to run, as they go in one batch with the rest of the account.
@@ -122,6 +137,8 @@ export function fold(line: string): string;
 export function forget_in_logs(db: D1Database, user: string, name: string, handles: string[]): Promise<D1PreparedStatement[]>;
 
 export function form_of(db: D1Database, user: User, id: string): Promise<string>;
+
+export function get_domain(env: Env, user: User): Promise<string>;
 
 /**
  * One poll with everyone's answers, for its owner.
@@ -256,6 +273,8 @@ export function queue_workflows(env: Env, until: number): Promise<void>;
  */
 export function receive_report(db: D1Database, sent: string, methods: string[], ip: string): Promise<void>;
 
+export function remove_domain(env: Env, user: User, confirm: boolean): Promise<string>;
+
 export function remove_webhook(db: D1Database, user: User, id: string): Promise<void>;
 
 export function remove_workflow(db: D1Database, user: User, id: string): Promise<void>;
@@ -299,6 +318,11 @@ export function send_mail(env: Env, mail: string, key: string): Promise<any>;
 export function sender_line(from: string, name?: string | null): string;
 
 export function sends_as_owner(env: Env, user: User): Promise<boolean>;
+
+/**
+ * Starts an owner's own address, or asks first. Nothing is made at Cloudflare until the TXT record proves it's theirs.
+ */
+export function set_domain(env: Env, user: User, hostname: string, confirm: boolean): Promise<string>;
 
 /**
  * An owner's yes or no to product-update emails. A no is kept as a withdrawal, so the next report tells the receiver to delete it.
@@ -400,6 +424,7 @@ export interface InitOutput {
     readonly build_mails: (a: any, b: number, c: number, d: number, e: number, f: any, g: number, h: number, i: number, j: number) => [number, number, number, number];
     readonly calendar_invites: (a: number, b: number) => number;
     readonly check_after: (a: number, b: number, c: any) => [number, number, number, number];
+    readonly check_domains: (a: any, b: number) => any;
     readonly check_hook_events: (a: number, b: number) => [number, number, number, number];
     readonly check_hook_url: (a: number, b: number, c: any) => [number, number, number, number];
     readonly check_workflow: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
@@ -409,6 +434,7 @@ export interface InitOutput {
     readonly create_poll: (a: any, b: any, c: number, d: number) => any;
     readonly delete_form: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly delivery_event: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly domain_owner: (a: any, b: number, c: number) => any;
     readonly drop_invite_link: (a: number, b: number) => [number, number];
     readonly drop_move_words: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly email_on: (a: any) => number;
@@ -417,8 +443,10 @@ export interface InitOutput {
     readonly flush: (a: any, b: number, c: number, d: number) => any;
     readonly flush_hooks: (a: any, b: number, c: number, d: number) => any;
     readonly fold: (a: number, b: number) => [number, number];
+    readonly forget_domain: (a: any, b: number, c: number) => any;
     readonly forget_in_logs: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly form_of: (a: any, b: any, c: number, d: number) => any;
+    readonly get_domain: (a: any, b: any) => any;
     readonly get_poll: (a: any, b: any, c: number, d: number) => any;
     readonly get_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly hears_back: (a: any) => number;
@@ -451,6 +479,7 @@ export interface InitOutput {
     readonly queue_reminders: (a: any) => any;
     readonly queue_workflows: (a: any, b: number) => any;
     readonly receive_report: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly remove_domain: (a: any, b: any, c: number) => any;
     readonly remove_webhook: (a: any, b: any, c: number, d: number) => any;
     readonly remove_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly render_mail: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number, number, number];
@@ -462,6 +491,7 @@ export interface InitOutput {
     readonly send_mail: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly sender_line: (a: number, b: number, c: number, d: number) => [number, number];
     readonly sends_as_owner: (a: any, b: any) => any;
+    readonly set_domain: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly set_updates: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly sign_hook: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly signup: (a: any) => [number, number];
@@ -485,11 +515,11 @@ export interface InitOutput {
     readonly zapier: (a: any, b: any, c: number, d: number, e: number, f: number, g: any, h: number, i: number, j: any) => any;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___alloc_e55a19737d9c830c___string__String__bool__true_: (a: number, b: number, c: number, d: number) => number;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_js_sys_e93048d528382ccb___Set___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__103: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Plan___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Plan___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__109: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__100: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__99: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__105: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__106: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___server_79a5563a6747d0___d1__Ran__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___wasm_bindgen_a77100e664988d18___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
