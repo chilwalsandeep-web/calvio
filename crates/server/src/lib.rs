@@ -6,9 +6,11 @@
 
 mod d1;
 mod insights;
+mod team_log;
 mod visits;
 
 use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value;
 use slots::ics::{civil_from_days, days_from_civil};
 use slots::{DAY, Zone};
 use wasm_bindgen::prelude::*;
@@ -24,6 +26,12 @@ extern "C" {
     /// Refuses with these words, as the TypeScript areas do.
     #[wasm_bindgen(catch)]
     fn need(ok: bool, msg: &str, status: u16) -> Result<(), JsValue>;
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = String)]
+    fn js_text(v: &JsValue) -> String;
 }
 
 #[wasm_bindgen(raw_module = "./engine.ts")]
@@ -58,6 +66,46 @@ fn iso_day(ms: i64) -> String {
         return format!("-{:06}-{m:02}", -y);
     }
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// An instant as JavaScript writes it, like 2027-01-31T09:00:00.000Z.
+fn iso(ms: f64) -> String {
+    let at = ms as i64;
+    if !(0..253_402_300_800_000).contains(&at) {
+        return js_sys::Date::new(&ms.into()).to_iso_string().into();
+    }
+    let (day, rest) = (at.div_euclid(DAY), at.rem_euclid(DAY));
+    let (h, m, s, ms) = (rest / 3_600_000, rest / 60_000 % 60, rest / 1000 % 60, rest % 1000);
+    format!("{}T{h:02}:{m:02}:{s:02}.{ms:03}Z", iso_day(day * DAY))
+}
+
+/// What `String()` makes of a value someone sent. None: it wasn't sent.
+fn text_of(v: Option<&Value>) -> String {
+    match v {
+        None => "undefined".into(),
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => js_sys::JSON::parse(&v.to_string()).map_or_default(|v| js_text(&v)),
+    }
+}
+
+/// Whether JavaScript takes it for a yes.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+/// What JavaScript counts as a space, which is nearly what Rust does.
+fn is_space(c: char) -> bool {
+    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+}
+
+fn trim(v: &str) -> &str {
+    v.trim_matches(is_space)
 }
 
 /// A date like 2027-01-31 that exists, as UTC midnight.
@@ -104,7 +152,14 @@ fn parse<T: DeserializeOwned>(text: &str) -> Result<T, JsValue> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY, iso_day, read_day};
+    use super::{DAY, iso, iso_day, read_day};
+
+    #[test]
+    fn an_instant_is_written_as_javascript_does() {
+        for (ms, said) in [(0.0, "1970-01-01T00:00:00.000Z"), (1_798_794_061_007.0, "2027-01-01T09:01:01.007Z")] {
+            assert_eq!(iso(ms), said);
+        }
+    }
 
     #[test]
     fn a_date_is_read_only_if_it_exists() {

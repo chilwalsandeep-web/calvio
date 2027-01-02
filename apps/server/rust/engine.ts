@@ -21,13 +21,23 @@ export function pairs(rows: Record<string, number>[]) {
   return all;
 }
 
+/** What someone sent, as text for Rust. Half a character can't be there, so it becomes the sign for one, as it would in the database.
+ * JSON has no number as large as 1e999 and would make it null, as if it wasn't sent, so it goes as a word that no check takes for a number. */
+export function forRust(v: unknown) {
+  const text = JSON.stringify(v, (_, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
+  return /\\ud[89a-f]/.test(text) ? text.replace(/\\(u[d][89a-f]..|.)/g, (all, x) => x.length > 1 ? "\ufffd" : all) : text;
+}
+
 /** Calls into Rust, which answers in JSON. */
-export async function ask<T>(call: (r: typeof rust) => Promise<string>): Promise<T> {
+export const ask = async <T>(call: (r: typeof rust) => Promise<string>): Promise<T> => JSON.parse(await run(call));
+
+/** Calls into Rust. */
+export async function run<T>(call: (r: typeof rust) => Promise<T>): Promise<T> {
   if (state === "new") rust.initSync({ module });
   if (state === "stopped") rust.__wbg_reset_state();
   state = "running";
   let fail!: (e: Error) => void;
   const stopped = new Promise<never>((_, reject) => waiting.push(fail = reject));
-  try { return JSON.parse(await Promise.race([call(rust), stopped])) as T; }
+  try { return await Promise.race([call(rust), stopped]); }
   finally { waiting = waiting.filter((f) => f !== fail); }
 }

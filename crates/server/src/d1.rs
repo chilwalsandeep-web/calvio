@@ -12,19 +12,44 @@ extern "C" {
     #[wasm_bindgen(method, catch)]
     fn prepare(this: &D1Database, sql: &str) -> Result<Statement, JsValue>;
 
-    type Statement;
+    pub type Statement;
     #[wasm_bindgen(method, catch, variadic)]
     fn bind(this: &Statement, values: &[JsValue]) -> Result<Statement, JsValue>;
     #[wasm_bindgen(method, catch)]
     async fn all(this: &Statement) -> Result<Found, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = first)]
+    async fn first_of(this: &Statement) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(method, catch, js_name = run)]
+    async fn run_it(this: &Statement) -> Result<Ran, JsValue>;
+
+    type Ran;
+    #[wasm_bindgen(method, getter)]
+    fn meta(this: &Ran) -> Meta;
+    type Meta;
+    #[wasm_bindgen(method, getter)]
+    fn changes(this: &Meta) -> f64;
 
     type Found;
     #[wasm_bindgen(method, getter)]
     fn results(this: &Found) -> JsValue;
 }
 
+pub fn statement(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Statement, JsValue> {
+    db.prepare(sql)?.bind(bind)
+}
+
+/// The first row, if there is one.
+pub async fn first<T: DeserializeOwned>(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Option<T>, JsValue> {
+    parse(&String::from(js_sys::JSON::stringify(&statement(db, sql, bind)?.first_of().await?)?))
+}
+
+/// How many rows it changed.
+pub async fn run(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<i64, JsValue> {
+    Ok(statement(db, sql, bind)?.run_it().await?.meta().changes() as i64)
+}
+
 pub async fn rows<T: DeserializeOwned>(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Vec<T>, JsValue> {
-    let found = db.prepare(sql)?.bind(bind)?.all().await?;
+    let found = statement(db, sql, bind)?.all().await?;
     // As one text, so the rows cross from JavaScript once and not field by field.
     parse(&String::from(js_sys::JSON::stringify(&found.results())?))
 }
@@ -37,10 +62,15 @@ extern "C" {
 
 /// Rows of two whole numbers, copied over as numbers: far quicker than as text, for a list as long as a host's bookings.
 pub async fn pairs(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Vec<(i64, i64)>, JsValue> {
-    let found = db.prepare(sql)?.bind(bind)?.all().await?;
+    let found = statement(db, sql, bind)?.all().await?;
     Ok(in_pairs(&found.results()).as_chunks::<2>().0.iter().map(|[a, b]| (*a as i64, *b as i64)).collect())
 }
 
 pub fn num(v: i64) -> JsValue {
     JsValue::from_f64(v as f64)
+}
+
+/// null when there's nothing.
+pub fn opt<T: Into<JsValue>>(v: Option<T>) -> JsValue {
+    v.map_or(JsValue::NULL, Into::into)
 }
