@@ -9,7 +9,9 @@ import { fromHeader, inLang, isLang, langsOn, LANGS, LISTS, READ, resay, say, sc
 import { ERRORS, SENTENCES } from "./words/en.ts";
 
 const ALL = { GUEST_LANGS: "es,fr,de,pt" }, OTHERS = Object.keys(LISTS) as (keyof typeof LISTS)[], gaps = (s: string) => [...new Set(s.match(/\{\w+\}/g))].sort();
-const source = readdirSync(join(import.meta.dirname, ".."), { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(".ts") && !/\.(test|fake)\.ts$|^pages\/words(\.ts|\/)/.test(f)).map((f) => readFileSync(join(import.meta.dirname, "..", f), "utf8")).join("\n");
+// The Rust says some of them too. Its tests are at the end of each file, and don't count.
+const crate = join(import.meta.dirname, "../../../crates/server/src"), rust = readdirSync(crate).map((f) => "\n" + readFileSync(join(crate, f), "utf8").split("\n#[cfg(test)]")[0]).join("");
+const source = readdirSync(join(import.meta.dirname, ".."), { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).filter((f) => f.endsWith(".ts") && !/\.(test|fake)\.ts$|^pages\/words(\.ts|\/)/.test(f)).map((f) => readFileSync(join(import.meta.dirname, "..", f), "utf8")).join("\n") + rust;
 
 test("every language has every sentence, with the same gaps and nothing that breaks a page", () => {
   for (const l of OTHERS) {

@@ -62,3 +62,13 @@ test('the hosted Worker entry, and what only it imports, count as reached', () =
   const r = run({ ...wired, 'src/hosted.ts': 'import { hook } from "./hooks.ts";\nexport default hook;\n', 'src/hooks.ts': 'export const hook = 1;\n' });
   assert.equal(r.status, 0, r.stdout);
 });
+
+test('a guest sentence that only the Rust says counts, but not one only its tests say', () => {
+  const r = run({
+    ...wired,
+    'src/words/en.ts': 'export const ERRORS = [\n  "Ask {name} for a link",\n  "Only a test says this",\n] as const;\n',
+    'crates/server/src/polls.rs': 'fn ask(who: &str) -> String {\n    format!("Ask {who} for a link")\n}\n\n#[cfg(test)]\nmod tests {\n    const S: &str = "Only a test says this";\n}\n',
+  });
+  assert.doesNotMatch(r.stdout, /for a link/);
+  assert.match(r.stdout, /sentence src\/words\/en\.ts "Only a test says this"/);
+});

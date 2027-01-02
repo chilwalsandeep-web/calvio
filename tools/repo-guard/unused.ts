@@ -103,11 +103,13 @@ for (const [, table, column] of migrations.matchAll(/ALTER TABLE\s+(\w+)\s+ADD\s
   if (!gone.has(table) && !word(column, production)) report('column', `${table}.${column}`);
 
 // Guests' sentences are their own English key, so one that no other file holds is never said.
-// Errors are matched by shape: a {gap} there is a ${…} in the code that throws it.
+// Errors are matched by shape: a {gap} there is a ${…} in the code that throws it, or a {…} in Rust.
 const plain = (t: string) => t.replace(/\\+(["'`])/g, '$1');
+// Rust keeps its tests at the end of the file, and what's only said there doesn't count either.
+const rust = plain(tracked.filter((f) => /^crates\/server\/src\/.*\.rs$/.test(f)).map((f) => text(f).split('\n#[cfg(test)]')[0]).join('\n'));
 for (const list of tracked.filter((f) => f.endsWith('words/en.ts'))) {
-  const said = plain(code.filter((f) => !f.includes('/words/') && !isTest(f)).map(text).join('\n'));
-  const gapped = said.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, '{}');
+  const ts = plain(code.filter((f) => !f.includes('/words/') && !isTest(f)).map(text).join('\n')), said = ts + '\n' + rust;
+  const gapped = ts.replace(/\$\{(?:[^{}]|\{[^{}]*\})*\}/g, '{}') + '\n' + rust.replace(/\{\w*\}/g, '{}');
   for (const block of text(list).matchAll(/export const (?:SENTENCES|ERRORS) = \[([\s\S]*?)\n\]/g))
     for (const [, , sentence] of block[1].matchAll(/^\s*(["'`])((?:\\.|(?!\1).)*)\1,?\s*$/gm))
       if (!said.includes(plain(sentence)) && !gapped.includes(plain(sentence).replace(/\{\w+\}/g, '{}'))) report('sentence', `${list} ${JSON.stringify(sentence)}`);
