@@ -324,17 +324,20 @@ pub async fn delivery_event(env: Env, id: String, at: String, signatures: String
         "email.complained" => ("complained", 3),
         _ => return Ok(200),
     };
-    let Some(id) = e.pointer("/data/email_id").and_then(Value::as_str).filter(|id| !id.is_empty()) else { return Ok(200) };
+    let id = e.pointer("/data/email_id").map_or(Ok(JsValue::NULL), |id| js_sys::JSON::parse(&json(id)?))?;
+    if !id.is_truthy() {
+        return Ok(200);
+    }
     let db = env.db();
     let sql = "UPDATE emails SET delivery = ?, delivery_at = ? WHERE provider_id = ?
       AND CASE WHEN delivery IS NULL THEN 0 WHEN delivery = 'delayed' THEN 1 WHEN delivery = 'delivered' THEN 2 ELSE 3 END < ? RETURNING id, booking_id";
-    if let Some(m) = first::<Found>(&db, sql, &[result.into(), num(now()), id.into(), rank.into()]).await? {
+    if let Some(m) = first::<Found>(&db, sql, &[result.into(), num(now()), id.clone(), rank.into()]).await? {
         if matches!(result, "bounced" | "blocked") {
             warn_owner(&env, &m.id, m.booking_id.as_deref()).await?;
         }
         return Ok(200);
     }
-    if first::<Value>(&db, "SELECT 1 FROM emails WHERE provider_id = ?", &[id.into()]).await?.is_some() {
+    if first::<Value>(&db, "SELECT 1 FROM emails WHERE provider_id = ?", &[id]).await?.is_some() {
         return Ok(200);
     }
     // It can beat our own note of the email's id. After that it's not a booking email, such as a sign-in link.
