@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildMails, flush, ics, icsText, manageToken, notify, type Mail } from "./email.ts";
+import { buildMails, flush, ics, icsText, manageToken, notify, queueMissed, type Mail } from "./email.ts";
+import { crashed } from "../rust/engine.ts";
 import { setup } from "../test/owner.fake.ts";
 import { readFileSync } from "node:fs";
 import worker from "../index.ts";
@@ -189,6 +190,26 @@ test("a confirmed booking whose emails weren't queued gets them on the next run,
   const mails = s.mails(id, "booked");
   assert.deepEqual(mails.map(([to]) => to), ["ava@example.com", "gia@example.com"]);
   assert.match(mails[1][1], /https:\/\/book\.test\/manage\//);
+});
+
+test("a guest who books as Rust stops still hears it's booked, and the emails go out later", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const s = setup({ RESEND_API_KEY: "k", EMAIL_FROM: "a@b.c", APP_URL: "https://book.test" }), ava = s.owner("ava");
+  await s.call(ava, "create_event_type", { slug: "free", title: "Chat", minutes: 30 });
+  const { prepare, batch } = s.env.DB;
+  let queueing = false;
+  s.env.DB.prepare = (sql: string) => { queueing ||= sql.startsWith("UPDATE bookings SET origin"); return prepare(sql); };
+  s.env.DB.batch = (all: unknown[]) => { if (!queueing) return batch(all); setTimeout(crashed, 0, "for the test"); return new Promise(() => {}); };
+  const start = Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 86_400_000;
+  const res = await s.req("/api/book", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ handle: "ava", slug: "free", start, name: "Gia", email: "gia@example.com" }) });
+  Object.assign(s.env.DB, { prepare, batch });
+  assert.equal(res.status, 201);
+  const { id } = (await res.json()) as { id: string };
+  assert.ok(queueing);
+  assert.equal(s.mails(id, "booked").length, 0);
+  s.raw.prepare("UPDATE bookings SET scheduled_at = scheduled_at - 300000").run();
+  await queueMissed(s.env);
+  assert.deepEqual(s.mails(id, "booked").map(([to]) => to), ["ava@example.com", "gia@example.com"]);
 });
 
 test("a busy hour's reminders all go out in time, not 100 every 5 minutes", async () => {

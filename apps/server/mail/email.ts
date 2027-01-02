@@ -87,10 +87,12 @@ export const buildMails = (kind: Kind, { env, user, et, b, ...c }: { env: Env; u
 
 /* The outbox */
 
-/** Queues the emails for something that happened, and tells the webhooks. The id makes a second call for the same thing do nothing. */
+/** Queues the emails for something that happened, and tells the webhooks. The id makes a second call for the same thing do nothing.
+ * Never fails what the guest or owner was doing: what couldn't be queued is the timer's. */
 export const notify = (env: Env, kind: Kind, bookingId: string, { actor, from, ...extra }: { by?: By; reason?: string | null; origin?: string; closed?: boolean; scheduled?: number;
   /** Every booking it happened to at once, bookingId being the first. They share one email. */ run?: string[]; /** From the timer: the ics_seq of the change being told. */ of?: number; /** The admin who did it for the host. */ actor?: User; /** The host who had it, and their calendar event, when another took it over. */ from?: { user: User; event: string | null } } = {}) =>
-  run((rust) => rust.notify(env, kind, bookingId, forRust({ ...extra, event: from?.event }), actor, from?.user));
+  run((rust) => rust.notify(env, kind, bookingId, forRust({ ...extra, event: from?.event }), actor, from?.user))
+    .catch((e) => console.error("change not told", kind, bookingId, e));
 
 /** Both are queued, so nothing is owed, unless the booking has changed again since. */
 export const told = (env: Env, ids: string[], status: string, seq?: number) => run((rust) => rust.told(env.DB, JSON.stringify(ids), status, seq))
