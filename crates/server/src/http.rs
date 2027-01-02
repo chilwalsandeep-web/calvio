@@ -14,6 +14,8 @@ extern "C" {
     pub fn ok(this: &Response) -> bool;
     #[wasm_bindgen(method, getter)]
     pub fn status(this: &Response) -> u16;
+    #[wasm_bindgen(method, catch)]
+    pub async fn json(this: &Response) -> Result<JsValue, JsValue>;
 
     type AbortSignal;
     #[wasm_bindgen(static_method_of = AbortSignal)]
@@ -27,6 +29,18 @@ extern "C" {
     pub fn hostname(this: &Url) -> String;
     #[wasm_bindgen(method, getter)]
     pub fn href(this: &Url) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn origin(this: &Url) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn host(this: &Url) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn protocol(this: &Url) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn port(this: &Url) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn username(this: &Url) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn password(this: &Url) -> String;
 
     #[wasm_bindgen(typescript_type = "URLSearchParams")]
     pub type UrlSearchParams;

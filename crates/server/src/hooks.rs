@@ -10,8 +10,9 @@ use serde_json::{Map, Value};
 use slots::DAY;
 use wasm_bindgen::prelude::*;
 
+use crate::address::public_url;
 use crate::d1::{D1Database, batch, batch_rows, first, num, opt, rows, run, statement};
-use crate::http::{Url, send};
+use crate::http::send;
 use crate::keys::{hex, hmac, random_base64};
 use crate::words::User;
 use crate::{Env, as_js, from_js, iso, js_text, json, log_error, need, now, parse, random_uuid, refuse, text_of};
@@ -28,11 +29,6 @@ extern "C" {
     /// Started from TypeScript, so what waits on it hears when this part stops.
     #[wasm_bindgen(js_name = flushHooks)]
     fn flush_later(env: &Env, limit: usize, ids: Vec<String>) -> js_sys::Promise;
-}
-#[wasm_bindgen(raw_module = "../mail/address.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = publicUrl, catch)]
-    fn public_url(v: &str, env: &Env, what: &str) -> Result<Url, JsValue>;
 }
 #[wasm_bindgen(raw_module = "../bookings/booking.ts")]
 extern "C" {
@@ -52,7 +48,7 @@ fn secret() -> String {
 /// Public https addresses only, so a webhook can't reach this server, the account service or a private network.
 #[wasm_bindgen]
 pub fn check_hook_url(v: &str, env: &Env) -> Result<String, JsValue> {
-    let u = public_url(v, env, "Webhook addresses")?;
+    let u = public_url(v, env, "Webhook addresses", false)?;
     let host = u.hostname();
     let host = host.strip_suffix('.').unwrap_or(&host);
     let ours = host.strip_suffix("workers.dev").is_some_and(|h| h.is_empty() || h.ends_with('.'));

@@ -20,6 +20,14 @@ extern "C" {
     pub fn email(this: &User) -> Option<String>;
     #[wasm_bindgen(method, getter)]
     pub fn timezone(this: &User) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn logo_key(this: &User) -> Option<String>;
+    #[wasm_bindgen(method, getter)]
+    pub fn brand_color(this: &User) -> JsValue;
+    #[wasm_bindgen(method, getter)]
+    pub fn hide_app_name(this: &User) -> JsValue;
+    #[wasm_bindgen(method, getter)]
+    pub fn account_verified(this: &User) -> JsValue;
 }
 #[wasm_bindgen(typescript_custom_section)]
 const USER: &str = "import type { Env, User } from \"../bookings/booking.ts\";";
@@ -33,6 +41,17 @@ extern "C" {
     /// Whether times have AM and PM. undefined: as the language has it.
     #[wasm_bindgen(js_name = ampm)]
     pub fn am_pm(user: &User) -> JsValue;
+    #[wasm_bindgen(js_name = isLang)]
+    pub fn is_lang(v: &str) -> bool;
+    /// Keeps the language on a link in an email.
+    #[wasm_bindgen(js_name = withLang)]
+    pub fn with_lang(url: &str) -> String;
+    /// The language being used.
+    #[wasm_bindgen(js_name = now)]
+    pub fn language() -> Voice;
+    pub type Voice;
+    #[wasm_bindgen(method, getter)]
+    pub fn lang(this: &Voice) -> String;
     #[wasm_bindgen(js_name = inLang, catch)]
     fn in_lang_do(lang: Option<&str>, make: &mut dyn FnMut()) -> Result<(), JsValue>;
 }
@@ -44,6 +63,9 @@ extern "C" {
     /// The same for the owner.
     #[wasm_bindgen(js_name = bookingNote, catch)]
     pub fn booking_note(place: &JsValue, host: &str, guest: &str) -> Result<Option<String>, JsValue>;
+    /// The same for a calendar.
+    #[wasm_bindgen(js_name = calendarWhere)]
+    pub fn calendar_where(place: &JsValue) -> Option<String>;
 }
 
 pub fn say(key: &str, values: &[(&str, &str)]) -> Result<String, JsValue> {

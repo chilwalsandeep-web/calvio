@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 use slots::DAY;
 use wasm_bindgen::prelude::*;
 
+use crate::address::public_url;
 use crate::d1::{D1Database, batch, first, num, objects, opt, read_json, rows, run, statement};
 use crate::hooks::tell_form;
 use crate::words::User;
@@ -43,11 +44,6 @@ extern "C" {
     /// The checks each kind of question can have.
     #[wasm_bindgen(thread_local_v2)]
     static OPS: JsValue;
-}
-#[wasm_bindgen(raw_module = "../mail/address.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = publicUrl, catch)]
-    fn public_url(v: &JsValue, env: &Env, what: &str) -> Result<JsValue, JsValue>;
 }
 #[wasm_bindgen(raw_module = "../plan/plan.ts")]
 extern "C" {
@@ -209,8 +205,8 @@ fn check_action(v: Option<&Value>, env: &Env, events: &Targets) -> Result<Action
             None => refuse("A rule or the last step sends people to an event type that isn't there. Pick another.", 400),
         },
         Some("url") => {
-            let url = public_url(&JsValue::from(given(of("url"))), env, "Addresses for visitors")?;
-            Ok(Action::Url { url: js_text(&url), pass_answers: of("pass_answers") == Some(&Value::Bool(true)) })
+            let url = public_url(&given(of("url")), env, "Addresses for visitors", false)?;
+            Ok(Action::Url { url: url.href(), pass_answers: of("pass_answers") == Some(&Value::Bool(true)) })
         }
         Some("message") => Ok(Action::Message { text: said()? }),
         Some("disqualify") => Ok(Action::Disqualify { text: said()? }),

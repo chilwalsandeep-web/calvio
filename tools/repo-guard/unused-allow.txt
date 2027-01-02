@@ -1,3 +1,8 @@
 # One finding a line, then why it stays. An entry with nothing to allow fails.
 export apps/server/account/erase.ts TABLES # erase.test.ts holds it to the real tables, so a new one cannot be forgotten
+export apps/server/hooks/webhooks.ts payloadFor # Rust does this by itself now, and the tests still ask for it here
+export apps/server/hooks/webhooks.ts queueHooks # Rust does this by itself now, and the tests still ask for it here
+export apps/server/hooks/webhooks.ts sign # Rust does this by itself now, and the tests still ask for it here
+export apps/server/mail/email.ts buildMails # Rust does this by itself now, and the tests still ask for it here
+export apps/server/mail/email.ts resend # Rust does this by itself now, and the tests still ask for it here
 css-var apps/server/pages/theme.ts --text-4xl # the top step of the type scale

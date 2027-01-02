@@ -4,12 +4,15 @@
 // Every number here comes from JavaScript or goes back to it, and is far below the 2^53 both hold exactly.
 #![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 
+mod address;
 mod d1;
 mod forms;
 mod hooks;
 mod http;
 mod insights;
 mod keys;
+mod mail;
+mod mails;
 mod polls;
 mod team_log;
 mod telemetry;
@@ -42,6 +45,9 @@ extern "C" {
     /// An address as a hash that changes every day.
     #[wasm_bindgen(js_name = ipKey, catch)]
     async fn ip_key(db: &d1::D1Database, ip: &str) -> Result<JsValue, JsValue>;
+    /// Where a guest's links start: the owner's own web address while it's live.
+    #[wasm_bindgen(js_name = guestSite, catch)]
+    async fn guest_site(env: &Env, user_id: &str, fallback: &str) -> Result<js_sys::JsString, JsValue>;
 }
 
 #[wasm_bindgen]
@@ -64,6 +70,18 @@ extern "C" {
     fn origin(this: &Env) -> Option<String>;
     #[wasm_bindgen(method, getter, js_name = waitUntil)]
     fn wait_until(this: &Env) -> Option<js_sys::Function>;
+}
+
+impl Env {
+    fn value(&self, key: &str) -> JsValue {
+        js_sys::Reflect::get(self, &key.into()).unwrap_or_default()
+    }
+    fn get(&self, key: &str) -> Option<String> {
+        self.value(key).as_string()
+    }
+    fn has(&self, key: &str) -> bool {
+        self.value(key).is_truthy()
+    }
 }
 
 #[wasm_bindgen(raw_module = "../auth/auth.ts")]

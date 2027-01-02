@@ -11,7 +11,8 @@ use slots::DAY;
 use wasm_bindgen::prelude::*;
 
 use crate::d1::{D1Database, Statement, batch, first, first_object, num, opt, rows, run, statement};
-use crate::words::User;
+use crate::mail::{link_key, tell_booked};
+use crate::words::{User, is_lang};
 use crate::{
     Env, Ordered, Room, from_js, given, iso, json, log_error, need, need_room, now, object, parse, random_uuid, refuse, text_of, to_js, trim, truthy, units,
 };
@@ -100,13 +101,6 @@ extern "C" {
     #[wasm_bindgen(js_name = placesOf)]
     fn places_of(v: &JsValue) -> Object;
 }
-#[wasm_bindgen(raw_module = "../mail/email.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = linkKey)]
-    fn link_key(env: &Env) -> JsValue;
-    #[wasm_bindgen(catch)]
-    async fn notify(env: &Env, kind: &str, booking: &str, extra: &Object) -> Result<JsValue, JsValue>;
-}
 #[wasm_bindgen(raw_module = "../plan/plan.ts")]
 extern "C" {
     /// Refuses an event type that's paused.
@@ -117,11 +111,6 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(js_name = checkTimezone, catch)]
     fn check_timezone(tz: &str) -> Result<String, JsValue>;
-}
-#[wasm_bindgen(raw_module = "../pages/words.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = isLang)]
-    fn is_lang(v: &str) -> bool;
 }
 
 #[derive(Deserialize)]
@@ -580,11 +569,10 @@ pub async fn confirm_poll(env: Env, owner: User, a: String, confirmed: bool) -> 
     }
     let (calendar, et) = (owner_calendar(&env)?, live_places(&env, &owner, &et).await?);
     let (key, room) = (link_key(&env), need_room(&env, &owner, "bookings_per_month").await?);
-    let booked = book_poll(&db, &calendar, &owner, &et, &to_js(&json(option)?)?, &to_js(&json(&guests)?)?, &key, room).await?;
+    let booked = book_poll(&db, &calendar, &owner, &et, &to_js(&json(option)?)?, &to_js(&json(&guests)?)?, &key.into(), room).await?;
     let origin = env.origin();
-    let extra = object(&[("origin", origin.clone().into())])?;
     let get = |b: &JsValue, key: &str| Ok::<_, JsValue>(Reflect::get(b, &key.into())?.as_string().unwrap_or_default());
-    let told = booked.iter().map(async |b| notify(&env, "booked", &get(&b, "id")?, &extra).await);
+    let told = booked.iter().map(async |b| tell_booked(&env, &get(&b, "id")?, origin.clone()).await);
     try_join_all(told).await?;
     // The links are for passing on by hand when this server sends no email.
     for b in booked.iter() {

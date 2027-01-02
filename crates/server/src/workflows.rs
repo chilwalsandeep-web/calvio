@@ -12,10 +12,12 @@ use wasm_bindgen::prelude::*;
 
 use crate::d1::{D1Database, batch, first, num, objects, opt, rows, run, statement};
 use crate::hooks::tell;
+use crate::mail::{email_on, flush_later, is_verified, shows_owner};
+use crate::mails::{MANAGE, Mail, brand_of, render};
 use crate::words::{User, am_pm, booking_note, dated, guest_detail, in_lang, say};
 use crate::{
-    Env, Room, Tz, esc, failed, given, hosted, is_space, json, log_error, need, need_room, now, object, over_limit, parse, random_uuid, refuse, text_of, trim,
-    unique, units,
+    Env, Room, Tz, esc, failed, given, guest_site, hosted, is_space, json, log_error, need, need_room, now, object, over_limit, parse, random_uuid, refuse,
+    text_of, trim, unique, units,
 };
 
 // The lists and limits that tools show are also in workflows.ts.
@@ -26,35 +28,8 @@ const MAX_TEXT: usize = 300;
 const DAILY: i64 = 200;
 const MAX_OFFSET: f64 = 43_200.0;
 const HOUR: i64 = 3_600_000;
-/// Stands for the guest's private link until the email goes out.
-const MANAGE: &str = "%MANAGE_URL%";
 const COLS: &str = "id, trigger, offset_min, send_to, event_type_ids, subject, body, active, channel";
 const ACTIVE: &str = "(SELECT COUNT(*) FROM workflows WHERE user_id = ? AND active = 1)";
-
-#[wasm_bindgen(raw_module = "../mail/email.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = emailOn)]
-    fn email_on(env: &Env) -> bool;
-    #[wasm_bindgen(js_name = verifiedOwner, catch)]
-    async fn verified_owner(env: &Env, user: &User) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_name = sendsAsOwner, catch)]
-    async fn sends_as_owner(env: &Env, user: &User) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(js_name = brandOf, catch)]
-    fn brand_of(user: &User, origin: &str) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(catch)]
-    fn render(title: &str, intro: &str, blocks: &js_sys::Array, footer: &str, brand: &JsValue) -> Result<Rendered, JsValue>;
-    type Rendered;
-    #[wasm_bindgen(method, getter)]
-    fn text(this: &Rendered) -> String;
-    #[wasm_bindgen(method, getter)]
-    fn html(this: &Rendered) -> String;
-    fn flush(env: &Env) -> js_sys::Promise;
-}
-#[wasm_bindgen(raw_module = "../bookings/booking.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = guestSite, catch)]
-    async fn guest_site(env: &Env, user_id: &str, fallback: &str) -> Result<JsString, JsValue>;
-}
 
 fn no_email(env: &Env) -> &'static str {
     if hosted(env) { "Email isn't ready yet, so these emails can't be sent." } else { "Email isn't set up on this server, so these emails can't be sent." }
@@ -166,7 +141,7 @@ async fn check(env: &Env, user: &User, a: &Map<String, Value>, cur: Option<&Work
         need(twilio.is_some(), "Connect Twilio in Settings before adding a text reminder", 400)?;
     } else {
         need(email_on(env), no_email(env), 400)?;
-        need(verified_owner(env, user).await?.is_truthy(), "Verify the email you sign in with before writing your own emails", 400)?;
+        need(is_verified(env, user).await?, "Verify the email you sign in with before writing your own emails", 400)?;
     }
     let before = match cur {
         Some(cur) => serde_json::to_value(cur).map_err(|e| failed(&e))?,
@@ -507,19 +482,6 @@ fn sample_segments(body: &str, user: &User) -> Result<usize, JsValue> {
     Ok(segments(&String::from(text)))
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Mail {
-    to: String,
-    subject: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reply_to: Option<String>,
-    text: String,
-    html: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    from_name: Option<String>,
-}
-
 /// One email with its variables filled in. Everything is plain text, and only the two links become clickable.
 fn mail_for(w: (&str, &str, &str), user: &User, event: &str, b: &Booking, site: &str, as_owner: bool) -> Result<Mail, JsValue> {
     let (send_to, subject, body) = w;
@@ -527,23 +489,22 @@ fn mail_for(w: (&str, &str, &str), user: &User, event: &str, b: &Booking, site: 
     let values = Values::of(&[subject, body], guest, user, event, b, site)?;
     let subject = in_one_line(&values.fill(subject));
     let footer = if guest { say("Sent for {name}. Reply to reach them.", &[("name", &user.name())])? } else { "Reply to reach your guest.".into() };
-    let brand = brand_of(user, b.origin.as_deref().unwrap_or_default())?;
-    let m = render(&subject, &values.fill(body), &js_sys::Array::new(), &footer, &brand)?;
-    let mut html = m.html();
+    let brand = brand_of(user, user.name(), b.origin.as_deref().unwrap_or_default(), false)?;
+    let mut m = render(&subject, &values.fill(body), &[], &footer, Some(&brand));
     for url in values.link.iter().chain(guest.then_some(&values.manage)) {
         let url = esc(url);
-        html = html.replace(&url, &format!("<a href=\"{url}\">{url}</a>"));
+        m.html = m.html.replace(&url, &format!("<a href=\"{url}\">{url}</a>"));
     }
     let owner = user.email().unwrap_or_default();
     let (to, back) = if guest { (b.guest_email.clone(), owner) } else { (owner, b.guest_email.clone()) };
-    Ok(Mail { to, subject, reply_to: Some(back).filter(|r| !r.is_empty()), text: m.text(), html, from_name: (guest && as_owner).then(|| user.name()) })
+    Ok(Mail { to, subject, reply_to: Some(back).filter(|r| !r.is_empty()), from_name: (guest && as_owner).then(|| user.name()), ..m })
 }
 
 /// A sample for the owner's own address, never one that's passed in.
 #[wasm_bindgen]
 pub async fn test_workflow(env: Env, user: User, a: String) -> Result<String, JsValue> {
     need(email_on(&env), no_email(&env), 400)?;
-    need(verified_owner(&env, &user).await?.is_truthy(), "Verify the email you sign in with before writing your own emails", 400)?;
+    need(is_verified(&env, &user).await?, "Verify the email you sign in with before writing your own emails", 400)?;
     let email = user.email().unwrap_or_default();
     need(!email.is_empty(), "Add your email in Settings first, so the test has somewhere to go", 400)?;
     let (db, a): (_, Map<String, Value>) = (env.db(), parse(&a)?);
@@ -562,10 +523,9 @@ pub async fn test_workflow(env: Env, user: User, a: String) -> Result<String, Js
     json(&Mail {
         to: email,
         subject: format!("Test, {}", m.subject),
-        reply_to: None,
         text: m.text.replace(MANAGE, "sample"),
         html: m.html.replace(MANAGE, "sample"),
-        from_name: None,
+        ..Mail::default()
     })
 }
 
@@ -665,14 +625,14 @@ async fn add_mails(env: &Env, db: &D1Database, due: &[Due], at: i64) -> Result<(
     .await?;
     let users: Vec<User> = users.into_iter().map(JsCast::unchecked_into).collect();
     let (as_owner, sites) = try_join(
-        try_join_all(users.iter().map(|u| sends_as_owner(env, u))),
+        try_join_all(users.iter().map(|u| shows_owner(env, u))),
         try_join_all(bookings.iter().map(async |b| guest_site(env, &b.user_id, b.origin.as_deref().unwrap_or_default()).await.map(String::from))),
     )
     .await?;
     let flows: HashMap<&str, &Row> = flows.iter().map(|w| (w.id.as_str(), w)).collect();
     let types: HashMap<&str, &EventType> = types.iter().map(|e| (e.id.as_str(), e)).collect();
     let bookings: HashMap<&str, (&Booking, String)> = bookings.iter().zip(sites).map(|(b, site)| (b.id.as_str(), (b, site))).collect();
-    let users: HashMap<String, (User, bool)> = users.into_iter().zip(as_owner).map(|(u, own)| (u.id(), (u, own.is_truthy()))).collect();
+    let users: HashMap<String, (User, bool)> = users.into_iter().zip(as_owner).map(|(u, own)| (u.id(), (u, own))).collect();
     let insert = format!(
         "INSERT OR IGNORE INTO emails (id, booking_id, to_addr, mail, next_at, created_at, own_of)
           SELECT ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM emails WHERE own_of = ? AND created_at > ?) < {DAILY}"
@@ -727,7 +687,7 @@ pub async fn mark_no_show(env: Env, user: User, id: String) -> Result<f64, JsVal
             log_error(&format!("no-show emails not queued {id}"), &e);
         }
         if let Some(wait) = env.wait_until() {
-            wait.call1(&env, &flush(&env))?;
+            wait.call1(&env, &flush_later(&env))?;
         }
     }
     let found: Option<Found> = first(&db, "SELECT status, no_show_at FROM bookings WHERE id = ? AND user_id = ?", &[id.into(), owner]).await?;
