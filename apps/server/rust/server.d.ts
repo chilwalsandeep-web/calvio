@@ -32,6 +32,23 @@ export function list_team_log(db: D1Database, team: string, before: number, memb
 export function log_team(db: D1Database, done: string): Promise<void>;
 
 /**
+ * Takes a report from another server. Keeps only what the report says, never who sent it.
+ * Nothing proves an email's owner said yes: they are claims by the sending server, to be confirmed before any mail.
+ */
+export function receive_report(db: D1Database, sent: string, methods: string[], ip: string): Promise<void>;
+
+/**
+ * Sends the day's report. A failed send waits for the next day; withdrawals stay until one goes through.
+ * With reports off, only withdrawals still go, to where reports went, so the receiver deletes those emails.
+ */
+export function report(db: D1Database, url: string, me: string | null | undefined, now: number): Promise<boolean>;
+
+/**
+ * An owner's yes or no to product-update emails. A no is kept as a withdrawal, so the next report tells the receiver to delete it.
+ */
+export function set_updates(db: D1Database, user_id: string, email: string, on: boolean): Promise<void>;
+
+/**
  * After a panic nothing in here can be trusted, and a request waiting on it would hang. `engine.ts` is told, so it can fail those and start again.
  */
 export function start(): void;
@@ -52,6 +69,9 @@ export interface InitOutput {
     readonly insights: (a: any, b: number, c: number) => any;
     readonly list_team_log: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly log_team: (a: any, b: number, c: number) => any;
+    readonly receive_report: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly report: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly set_updates: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly start: () => void;
     readonly tidy_team_log: (a: any, b: number) => any;
     readonly visit_export: (a: any, b: number, c: number, d: number) => any;
@@ -64,8 +84,8 @@ export interface InitOutput {
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_destroy_closure: (a: number, b: number) => void;
     readonly __externref_drop_slice: (a: number, b: number) => void;
+    readonly __wbindgen_destroy_closure: (a: number, b: number) => void;
     readonly __externref_table_dealloc: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }

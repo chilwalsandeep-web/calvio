@@ -12,6 +12,9 @@ extern "C" {
     #[wasm_bindgen(method, catch)]
     fn prepare(this: &D1Database, sql: &str) -> Result<Statement, JsValue>;
 
+    #[wasm_bindgen(method, catch, js_name = batch)]
+    async fn all_at_once(this: &D1Database, all: Vec<Statement>) -> Result<JsValue, JsValue>;
+
     pub type Statement;
     #[wasm_bindgen(method, catch, variadic)]
     fn bind(this: &Statement, values: &[JsValue]) -> Result<Statement, JsValue>;
@@ -41,6 +44,11 @@ pub fn statement(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Stateme
 /// The first row, if there is one.
 pub async fn first<T: DeserializeOwned>(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Option<T>, JsValue> {
     parse(&String::from(js_sys::JSON::stringify(&statement(db, sql, bind)?.first_of().await?)?))
+}
+
+/// All of them or none.
+pub async fn batch(db: &D1Database, all: Vec<Statement>) -> Result<(), JsValue> {
+    db.all_at_once(all).await.map(|_| ())
 }
 
 /// How many rows it changed.

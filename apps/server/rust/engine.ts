@@ -24,7 +24,7 @@ export function pairs(rows: Record<string, number>[]) {
 /** What someone sent, as text for Rust. Half a character can't be there, so it becomes the sign for one, as it would in the database.
  * JSON has no number as large as 1e999 and would make it null, as if it wasn't sent, so it goes as a word that no check takes for a number. */
 export function forRust(v: unknown) {
-  const text = JSON.stringify(v, (_, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
+  const text = JSON.stringify(v ?? null, (_, x) => typeof x === "number" && !Number.isFinite(x) ? String(x) : x);
   return /\\ud[89a-f]/.test(text) ? text.replace(/\\(u[d][89a-f]..|.)/g, (all, x) => x.length > 1 ? "\ufffd" : all) : text;
 }
 

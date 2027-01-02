@@ -5,8 +5,10 @@
 #![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 
 mod d1;
+mod http;
 mod insights;
 mod team_log;
+mod telemetry;
 mod visits;
 
 use serde::{Serialize, de::DeserializeOwned};
@@ -26,6 +28,12 @@ extern "C" {
     /// Refuses with these words, as the TypeScript areas do.
     #[wasm_bindgen(catch)]
     fn need(ok: bool, msg: &str, status: u16) -> Result<(), JsValue>;
+    /// Counts one more under this key. Whether that's over the most in so many minutes.
+    #[wasm_bindgen(js_name = overLimit, catch)]
+    async fn over_limit(db: &d1::D1Database, key: &str, most: u32, minutes: u32) -> Result<JsValue, JsValue>;
+    /// An address as a hash that changes every day.
+    #[wasm_bindgen(js_name = ipKey, catch)]
+    async fn ip_key(db: &d1::D1Database, ip: &str) -> Result<JsValue, JsValue>;
 }
 
 #[wasm_bindgen]
@@ -43,6 +51,11 @@ extern "C" {
 #[wasm_bindgen(start)]
 fn start() {
     std::panic::set_hook(Box::new(|info| crashed(&info.to_string())));
+}
+
+/// Refuses, whatever was asked for.
+fn refuse<T>(msg: &str, status: u16) -> Result<T, JsValue> {
+    Err(need(false, msg, status).err().unwrap_or_default())
 }
 
 /// The zone's name stays a JavaScript string, so it isn't copied for every row.
@@ -102,6 +115,11 @@ fn truthy(v: &Value) -> bool {
 /// What JavaScript counts as a space, which is nearly what Rust does.
 fn is_space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+}
+
+/// How long JavaScript says a text is.
+fn units(v: &str) -> usize {
+    v.encode_utf16().count()
 }
 
 fn trim(v: &str) -> &str {
