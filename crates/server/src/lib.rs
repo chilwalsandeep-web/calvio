@@ -10,6 +10,8 @@ mod insights;
 mod team_log;
 mod telemetry;
 mod visits;
+mod words;
+mod workflows;
 
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
@@ -40,6 +42,36 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(js_name = String)]
     fn js_text(v: &JsValue) -> String;
+    #[wasm_bindgen(js_namespace = crypto, js_name = randomUUID)]
+    fn random_uuid() -> String;
+
+    /// The server's settings and what it runs on.
+    #[wasm_bindgen(typescript_type = "Env")]
+    pub type Env;
+    #[wasm_bindgen(method, getter, js_name = DB)]
+    fn db(this: &Env) -> d1::D1Database;
+    #[wasm_bindgen(method, getter)]
+    fn origin(this: &Env) -> Option<String>;
+    #[wasm_bindgen(method, getter, js_name = waitUntil)]
+    fn wait_until(this: &Env) -> Option<js_sys::Function>;
+}
+
+#[wasm_bindgen(raw_module = "../auth/auth.ts")]
+extern "C" {
+    fn hosted(env: &Env) -> bool;
+}
+
+#[wasm_bindgen(raw_module = "../plan/plan.ts")]
+extern "C" {
+    /// Refuses when the owner's plan has no room for one more. None: the plan has no limit.
+    #[wasm_bindgen(js_name = needRoom, catch)]
+    async fn need_room(env: &Env, user: &words::User, meter: &str) -> Result<Option<Room>, JsValue>;
+    type Room;
+    #[wasm_bindgen(method, getter)]
+    fn max(this: &Room) -> f64;
+    /// What to refuse with.
+    #[wasm_bindgen(method, getter)]
+    fn full(this: &Room) -> JsValue;
 }
 
 #[wasm_bindgen(raw_module = "./engine.ts")]
@@ -101,6 +133,42 @@ fn text_of(v: Option<&Value>) -> String {
     }
 }
 
+/// The same, with nothing for what wasn't sent.
+fn given(v: Option<&Value>) -> String {
+    v.filter(|v| !v.is_null()).map_or_default(|v| text_of(Some(v)))
+}
+
+fn now() -> i64 {
+    js_sys::Date::now() as i64
+}
+
+/// Each once, in the order they came.
+fn unique(all: impl Iterator<Item = String>) -> Vec<String> {
+    let mut list: Vec<String> = Vec::new();
+    for one in all {
+        if !list.contains(&one) {
+            list.push(one);
+        }
+    }
+    list
+}
+
+/// For a page or an email.
+fn esc(v: &str) -> String {
+    let mut out = String::with_capacity(v.len());
+    for c in v.chars() {
+        match c {
+            '&' => out.push_str("&#38;"),
+            '<' => out.push_str("&#60;"),
+            '>' => out.push_str("&#62;"),
+            '"' => out.push_str("&#34;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Whether JavaScript takes it for a yes.
 fn truthy(v: &Value) -> bool {
     match v {
@@ -154,6 +222,15 @@ fn most_first<T>(list: Vec<T>, of: impl Fn(&T) -> (i64, &str)) -> Vec<T> {
         .collect();
     keyed.sort_by(|(n, a, _), (m, b, _)| m.cmp(n).then_with(|| by_name(a, b).total_cmp(&0.0)));
     keyed.into_iter().map(|(.., t)| t).collect()
+}
+
+/// A JavaScript object with these in it.
+fn object(all: &[(&str, JsValue)]) -> Result<js_sys::Object, JsValue> {
+    let o = js_sys::Object::new();
+    for (k, v) in all {
+        js_sys::Reflect::set(&o, &(*k).into(), v)?;
+    }
+    Ok(o)
 }
 
 fn failed(e: &serde_json::Error) -> JsValue {

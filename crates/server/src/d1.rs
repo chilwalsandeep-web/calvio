@@ -78,6 +78,12 @@ pub fn num(v: i64) -> JsValue {
     JsValue::from_f64(v as f64)
 }
 
+/// The rows as JavaScript has them, to hand back to it.
+pub async fn objects(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Vec<JsValue>, JsValue> {
+    let found = statement(db, sql, bind)?.all().await?;
+    Ok(js_sys::Array::from(&found.results()).to_vec())
+}
+
 /// null when there's nothing.
 pub fn opt<T: Into<JsValue>>(v: Option<T>) -> JsValue {
     v.map_or(JsValue::NULL, Into::into)

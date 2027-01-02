@@ -7,7 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::d1::{D1Database, Statement, batch, first, num, rows, run, statement};
 use crate::http::post_json;
-use crate::{ip_key, is_space, need, over_limit, parse, refuse, text_of, units};
+use crate::{ip_key, is_space, need, over_limit, parse, refuse, text_of, unique, units};
 
 /// Stored per install, so one made-up install can't grow the list without end.
 const MAX_EMAILS: usize = 100;
@@ -37,16 +37,6 @@ struct Me {
     version: String,
     mode: String,
     methods: Vec<String>,
-}
-
-fn unique(all: impl Iterator<Item = String>) -> Vec<String> {
-    let mut list: Vec<String> = Vec::new();
-    for one in all {
-        if !list.contains(&one) {
-            list.push(one);
-        }
-    }
-    list
 }
 
 /// Sends the day's report. A failed send waits for the next day; withdrawals stay until one goes through.

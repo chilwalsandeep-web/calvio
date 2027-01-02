@@ -1,0 +1,58 @@
+//! Sentences and dates in the guest's language, which are still in TypeScript, and the owner they're about.
+
+use js_sys::{Object, Reflect};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    /// A row of users.
+    #[wasm_bindgen(typescript_type = "User")]
+    pub type User;
+    #[wasm_bindgen(method, getter)]
+    pub fn id(this: &User) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn name(this: &User) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn email(this: &User) -> Option<String>;
+    #[wasm_bindgen(method, getter)]
+    pub fn timezone(this: &User) -> String;
+}
+#[wasm_bindgen(typescript_custom_section)]
+const USER: &str = "import type { Env, User } from \"../bookings/booking.ts\";";
+
+#[wasm_bindgen(raw_module = "../pages/words.ts")]
+extern "C" {
+    #[wasm_bindgen(js_name = say, catch)]
+    fn say_with(key: &str, values: &Object) -> Result<String, JsValue>;
+    #[wasm_bindgen(catch)]
+    pub fn dated(ms: f64, options: &Object) -> Result<String, JsValue>;
+    /// Whether times have AM and PM. undefined: as the language has it.
+    #[wasm_bindgen(js_name = ampm)]
+    pub fn am_pm(user: &User) -> JsValue;
+    #[wasm_bindgen(js_name = inLang, catch)]
+    fn in_lang_do(lang: Option<&str>, make: &mut dyn FnMut()) -> Result<(), JsValue>;
+}
+#[wasm_bindgen(raw_module = "../events/location.ts")]
+extern "C" {
+    /// Where to meet, for the guest.
+    #[wasm_bindgen(js_name = guestDetail, catch)]
+    pub fn guest_detail(place: &JsValue, host: &str) -> Result<Option<String>, JsValue>;
+    /// The same for the owner.
+    #[wasm_bindgen(js_name = bookingNote, catch)]
+    pub fn booking_note(place: &JsValue, host: &str, guest: &str) -> Result<Option<String>, JsValue>;
+}
+
+pub fn say(key: &str, values: &[(&str, &str)]) -> Result<String, JsValue> {
+    let all = Object::new();
+    for (k, v) in values {
+        Reflect::set(&all, &(*k).into(), &(*v).into())?;
+    }
+    say_with(key, &all)
+}
+
+/// What's made in there is in that language, or in English.
+pub fn in_lang<T>(lang: Option<&str>, make: impl Fn() -> Result<T, JsValue>) -> Result<T, JsValue> {
+    let mut out = None;
+    in_lang_do(lang, &mut || out = Some(make()))?;
+    out.unwrap_or_else(|| Err(JsError::new("Nothing was made").into()))
+}
