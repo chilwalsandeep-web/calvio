@@ -102,6 +102,11 @@ test("a form that can't work is refused", async () => {
   await refused(s.call(ava, "update_event_type", { id: "ava_a", questions: [{ kind: "email", label: "x" }] }), /short, long, phone, choice or many/);
 });
 
+test("a number too large to hold is refused, not taken for no limit", async () => {
+  const s = setup(), ava = s.owner("ava"), huge = JSON.parse("1e999");
+  await refused(s.call(ava, "create_form", { ...FORM, rules: [{ when: [{ field: "q_size", op: "between", min: 1, max: huge }], then: FORM.fallback }] }), /smallest number, a largest or both/);
+});
+
 test("answers lead to an event type, a page, a message or a polite no, and Try it says the same", async () => {
   const s = setup(), ava = s.owner("ava"), f = await s.call(ava, "create_form", FORM);
   const to = async (answers: object) => [(await s.send(answers)).body, (await s.call(ava, "test_form", { id: f.id, answers }))];

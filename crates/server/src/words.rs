@@ -1,7 +1,9 @@
 //! Sentences and dates in the guest's language, which are still in TypeScript, and the owner they're about.
 
-use js_sys::{Object, Reflect};
+use js_sys::Object;
 use wasm_bindgen::prelude::*;
+
+use crate::object;
 
 #[wasm_bindgen]
 extern "C" {
@@ -10,6 +12,8 @@ extern "C" {
     pub type User;
     #[wasm_bindgen(method, getter)]
     pub fn id(this: &User) -> String;
+    #[wasm_bindgen(method, getter)]
+    pub fn handle(this: &User) -> String;
     #[wasm_bindgen(method, getter)]
     pub fn name(this: &User) -> String;
     #[wasm_bindgen(method, getter)]
@@ -43,11 +47,8 @@ extern "C" {
 }
 
 pub fn say(key: &str, values: &[(&str, &str)]) -> Result<String, JsValue> {
-    let all = Object::new();
-    for (k, v) in values {
-        Reflect::set(&all, &(*k).into(), &(*v).into())?;
-    }
-    say_with(key, &all)
+    let values: Vec<_> = values.iter().map(|(k, v)| (*k, JsValue::from_str(v))).collect();
+    say_with(key, &object(&values)?)
 }
 
 /// What's made in there is in that language, or in English.

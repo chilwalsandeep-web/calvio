@@ -21,7 +21,7 @@ extern "C" {
     #[wasm_bindgen(method, catch)]
     async fn all(this: &Statement) -> Result<Found, JsValue>;
     #[wasm_bindgen(method, catch, js_name = first)]
-    async fn first_of(this: &Statement) -> Result<JsValue, JsValue>;
+    pub async fn first_of(this: &Statement) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(method, catch, js_name = run)]
     async fn run_it(this: &Statement) -> Result<Ran, JsValue>;
 
@@ -31,6 +31,10 @@ extern "C" {
     type Meta;
     #[wasm_bindgen(method, getter)]
     fn changes(this: &Meta) -> f64;
+
+    /// The text stays JavaScript's, so it isn't copied here and back.
+    #[wasm_bindgen(js_namespace = JSON, js_name = parse, catch)]
+    fn read(text: &JsValue) -> Result<JsValue, JsValue>;
 
     type Found;
     #[wasm_bindgen(method, getter)]
@@ -82,6 +86,16 @@ pub fn num(v: i64) -> JsValue {
 pub async fn objects(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<Vec<JsValue>, JsValue> {
     let found = statement(db, sql, bind)?.all().await?;
     Ok(js_sys::Array::from(&found.results()).to_vec())
+}
+
+/// Reads the JSON in these columns of a row, in place.
+pub fn read_json(row: &JsValue, columns: &[&str]) -> Result<(), JsValue> {
+    for c in columns {
+        let c = JsValue::from_str(c);
+        let text = js_sys::Reflect::get(row, &c)?;
+        js_sys::Reflect::set(row, &c, &read(&text)?)?;
+    }
+    Ok(())
 }
 
 /// null when there's nothing.

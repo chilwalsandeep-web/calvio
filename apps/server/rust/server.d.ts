@@ -13,12 +13,29 @@ export function about_team(db: D1Database, kind: string, tool: string, args: str
 
 export function add_workflow(env: Env, user: User, a: string): Promise<string>;
 
+/**
+ * Every form and answer, for the owner's export.
+ */
+export function all_forms(db: D1Database, user: User): Promise<any>;
+
 export function check_workflow(env: Env, user: User, a: string, cur?: string | null): Promise<string>;
+
+export function create_form(env: Env, user: User, a: string): Promise<any>;
+
+/**
+ * Without confirm it only says what would go. Bookings made from the form keep their copy of the answers.
+ */
+export function delete_form(db: D1Database, user: User, id: string, confirm: boolean): Promise<string>;
 
 /**
  * One text to a guest with its variables filled in, and how to stop them. token: what ends their private link.
  */
 export function fill_text(body: string, user: User, event: string, booking: string, site: string, token: string): string;
+
+/**
+ * The form at a public address, or null.
+ */
+export function find_form(db: D1Database, handle: string, slug: string): Promise<any>;
 
 /**
  * Takes someone out of the logs of teams they were in, for when their account is deleted: the lines stay, but nothing in them says who it was.
@@ -27,12 +44,21 @@ export function fill_text(body: string, user: User, event: string, booking: stri
  */
 export function forget_in_logs(db: D1Database, user: string, name: string, handles: string[]): Promise<D1PreparedStatement[]>;
 
+export function form_of(db: D1Database, user: User, id: string): Promise<string>;
+
 export function get_workflow(db: D1Database, user: User, id: string): Promise<string>;
 
 /**
  * Whole days in the owner's timezone, both ends included, matched on when each meeting starts. The last 30 days unless told otherwise.
  */
 export function insights(db: D1Database, ask: string): Promise<string>;
+
+export function list_forms(env: Env, user: User): Promise<any[]>;
+
+/**
+ * What visitors answered, newest first, a page at a time.
+ */
+export function list_responses(db: D1Database, user: User, form_id: string, show: string | null | undefined, page: number, skip: number): Promise<any[]>;
 
 /**
  * What changed in a team, newest first.
@@ -51,6 +77,11 @@ export function log_team(db: D1Database, done: string): Promise<void>;
  */
 export function mark_no_show(env: Env, user: User, id: string): Promise<number>;
 
+/**
+ * What the booking page can fill in already: name, email, phone, and any question with the same words.
+ */
+export function prefill(response: string, questions: Array<any>): any;
+
 export function queue_workflows(env: Env, until: number): Promise<void>;
 
 /**
@@ -68,6 +99,11 @@ export function remove_workflow(db: D1Database, user: User, id: string): Promise
 export function report(db: D1Database, url: string, me: string | null | undefined, now: number): Promise<boolean>;
 
 /**
+ * A visitor's answers on their way into a booking of the event type the form sent them to: used once, within a day.
+ */
+export function response_for(db: D1Database, user: User, event_type_id: string, id: string): Promise<string>;
+
+/**
  * How many messages a text is sent as, which is what the provider charges for.
  */
 export function segments(text: string): number;
@@ -83,11 +119,28 @@ export function set_updates(db: D1Database, user_id: string, email: string, on: 
 export function start(): void;
 
 /**
+ * A visitor sends a form: their answers are kept for the owner, and they're told where to go.
+ */
+export function submit_form(env: Env, handle: string, slug: string, sent: any): Promise<string>;
+
+/**
+ * Where these answers would lead, for a saved form or one still being written. Stores nothing and tells nobody.
+ */
+export function test_form(env: Env, user: User, a: string, answers: any): Promise<string>;
+
+/**
  * A sample for the owner's own address, never one that's passed in.
  */
 export function test_workflow(env: Env, user: User, a: string): Promise<string>;
 
+/**
+ * Deletes answers of visitors who never booked from before then, some at a time.
+ */
+export function tidy_forms(db: D1Database, before: number): Promise<void>;
+
 export function tidy_team_log(db: D1Database, now: number): Promise<void>;
+
+export function update_form(env: Env, user: User, a: string): Promise<any>;
 
 export function update_workflow(env: Env, user: User, a: string): Promise<string>;
 
@@ -102,31 +155,48 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly about_team: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly add_workflow: (a: any, b: any, c: number, d: number) => any;
+    readonly all_forms: (a: any, b: any) => any;
     readonly check_workflow: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
+    readonly create_form: (a: any, b: any, c: number, d: number) => any;
+    readonly delete_form: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly fill_text: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
+    readonly find_form: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly forget_in_logs: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly form_of: (a: any, b: any, c: number, d: number) => any;
     readonly get_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly insights: (a: any, b: number, c: number) => any;
+    readonly list_forms: (a: any, b: any) => any;
+    readonly list_responses: (a: any, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => any;
     readonly list_team_log: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly list_workflows: (a: any, b: any) => any;
     readonly log_team: (a: any, b: number, c: number) => any;
     readonly mark_no_show: (a: any, b: any, c: number, d: number) => any;
+    readonly prefill: (a: number, b: number, c: any) => [number, number, number];
     readonly queue_workflows: (a: any, b: number) => any;
     readonly receive_report: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly remove_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly report: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly response_for: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
     readonly segments: (a: number, b: number) => number;
     readonly set_updates: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly start: () => void;
+    readonly submit_form: (a: any, b: number, c: number, d: number, e: number, f: any) => any;
+    readonly test_form: (a: any, b: any, c: number, d: number, e: any) => any;
     readonly test_workflow: (a: any, b: any, c: number, d: number) => any;
+    readonly tidy_forms: (a: any, b: number) => any;
     readonly tidy_team_log: (a: any, b: number) => any;
+    readonly update_form: (a: any, b: any, c: number, d: number) => any;
     readonly update_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly visit_export: (a: any, b: number, c: number, d: number) => any;
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___alloc_e55a19737d9c830c___string__String__bool__true_: (a: number, b: number, c: number, d: number) => number;
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_js_sys_e93048d528382ccb___Set___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__44: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___JsString__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___server_79a5563a6747d0___d1__Ran__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___wasm_bindgen_a77100e664988d18___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Promise__true_: (a: number, b: number) => any;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;

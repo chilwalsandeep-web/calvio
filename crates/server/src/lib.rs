@@ -5,6 +5,7 @@
 #![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
 
 mod d1;
+mod forms;
 mod http;
 mod insights;
 mod team_log;
@@ -231,6 +232,25 @@ fn object(all: &[(&str, JsValue)]) -> Result<js_sys::Object, JsValue> {
         js_sys::Reflect::set(&o, &(*k).into(), v)?;
     }
     Ok(o)
+}
+
+/// JSON of what JavaScript has.
+fn from_js(v: &JsValue) -> Result<String, JsValue> {
+    Ok(js_sys::JSON::stringify(v)?.into())
+}
+
+fn to_js(text: &str) -> Result<JsValue, JsValue> {
+    js_sys::JSON::parse(text)
+}
+
+/// JSON written the way JavaScript does, for what's kept: numbers can be written in more ways than one.
+fn as_js(text: &str) -> Result<String, JsValue> {
+    from_js(&to_js(text)?)
+}
+
+/// As many letters as that from the start, as JavaScript counts them.
+fn cut(v: &str, most: u32) -> String {
+    js_sys::JsString::from(v).slice(0, most).into()
 }
 
 fn failed(e: &serde_json::Error) -> JsValue {
