@@ -60,6 +60,12 @@ pub async fn batch(db: &D1Database, all: Vec<Statement>) -> Result<(), JsValue> 
     db.all_at_once(all).await.map(|_| ())
 }
 
+/// The same, with each one's rows as JavaScript has them.
+pub async fn batch_rows(db: &D1Database, all: Vec<Statement>) -> Result<Vec<JsValue>, JsValue> {
+    let found = js_sys::Array::from(&db.all_at_once(all).await?);
+    Ok(found.iter().map(|f| f.unchecked_into::<Found>().results()).collect())
+}
+
 /// How many rows it changed.
 pub async fn run(db: &D1Database, sql: &str, bind: &[JsValue]) -> Result<i64, JsValue> {
     Ok(statement(db, sql, bind)?.run_it().await?.meta().changes() as i64)

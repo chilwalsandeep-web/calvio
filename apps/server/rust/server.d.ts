@@ -11,6 +11,11 @@ export function __wbg_reset_state(): void;
  */
 export function about_team(db: D1Database, kind: string, tool: string, args: string, team: string): Promise<string>;
 
+/**
+ * The secret is returned only here and when it's rolled.
+ */
+export function add_webhook(env: Env, user: User, a: string): Promise<string>;
+
 export function add_workflow(env: Env, user: User, a: string): Promise<string>;
 
 /**
@@ -22,6 +27,13 @@ export function all_forms(db: D1Database, user: User): Promise<any>;
  * Every poll with its times and answers, for the owner's export.
  */
 export function all_polls(db: D1Database, owner: User): Promise<string>;
+
+export function check_hook_events(v: string): string[];
+
+/**
+ * Public https addresses only, so a webhook can't reach this server, the account service or a private network.
+ */
+export function check_hook_url(v: string, env: Env): string;
 
 export function check_workflow(env: Env, user: User, a: string, cur?: string | null): Promise<string>;
 
@@ -52,6 +64,13 @@ export function fill_text(body: string, user: User, event: string, booking: stri
 export function find_form(db: D1Database, handle: string, slug: string): Promise<any>;
 
 /**
+ * Sends what's due, six at a time, so one slow address can't hold up the rest of the batch. Rows are claimed first, so two runs never
+ * send the same delivery. Gives back how many were dealt with, failed ones too: the timer asks for another batch after a full one.
+ * Those put back for lack of calls don't count.
+ */
+export function flush_hooks(env: Env, limit: number, ids?: string[] | null): Promise<number>;
+
+/**
  * Takes someone out of the logs of teams they were in, for when their account is deleted: the lines stay, but nothing in them says who it was.
  * Titles and addresses are typed by hand, so one with their name in it goes. Better one too many than their name left behind.
  * The statements to run, as they go in one batch with the rest of the account.
@@ -66,6 +85,8 @@ export function form_of(db: D1Database, user: User, id: string): Promise<string>
 export function get_poll(env: Env, owner: User, id: string): Promise<string>;
 
 export function get_workflow(db: D1Database, user: User, id: string): Promise<string>;
+
+export function hook_payload(env: Env, booking: string): Promise<string>;
 
 /**
  * Whole days in the owner's timezone, both ends included, matched on when each meeting starts. The last 30 days unless told otherwise.
@@ -89,6 +110,8 @@ export function list_responses(db: D1Database, user: User, form_id: string, show
  */
 export function list_team_log(db: D1Database, team: string, before: number, member?: string | null): Promise<string>;
 
+export function list_webhooks(db: D1Database, user: User): Promise<string>;
+
 export function list_workflows(env: Env, user: User): Promise<string>;
 
 /**
@@ -102,9 +125,30 @@ export function log_team(db: D1Database, done: string): Promise<void>;
 export function mark_no_show(env: Env, user: User, id: string): Promise<number>;
 
 /**
+ * Cloudflare stopped the run from making more calls. Nothing was tried, so it counts against nothing.
+ */
+export function out_of_calls(e: any): boolean;
+
+/**
  * What the booking page can fill in already: name, email, phone, and any question with the same words.
  */
 export function prefill(response: string, questions: Array<any>): any;
+
+/**
+ * Finished deliveries hold guests' details, so they go after a month. A page at a time, by the index the queue uses.
+ */
+export function prune_hooks(db: D1Database, now: number): Promise<void>;
+
+/**
+ * Tells the owner's webhooks which bookings lost their guest, so receivers can delete their copies. Never who it was.
+ */
+export function queue_guest_deleted(env: Env, user_id: string, bookings: string[]): Promise<void>;
+
+/**
+ * Queues a delivery to each of the owner's webhooks that wants this event, and to those of the host who had it before.
+ * Never fails what the guest or owner was doing. Whether they were queued.
+ */
+export function queue_hooks(env: Env, event: string, booking: string, before?: string | null): Promise<boolean>;
 
 export function queue_workflows(env: Env, until: number): Promise<void>;
 
@@ -113,6 +157,8 @@ export function queue_workflows(env: Env, until: number): Promise<void>;
  * Nothing proves an email's owner said yes: they are claims by the sending server, to be confirmed before any mail.
  */
 export function receive_report(db: D1Database, sent: string, methods: string[], ip: string): Promise<void>;
+
+export function remove_webhook(db: D1Database, user: User, id: string): Promise<void>;
 
 export function remove_workflow(db: D1Database, user: User, id: string): Promise<void>;
 
@@ -128,6 +174,11 @@ export function report(db: D1Database, url: string, me: string | null | undefine
 export function response_for(db: D1Database, user: User, event_type_id: string, id: string): Promise<string>;
 
 /**
+ * Gives back the new one.
+ */
+export function roll_webhook_secret(db: D1Database, user: User, id: string): Promise<string>;
+
+/**
  * How many messages a text is sent as, which is what the provider charges for.
  */
 export function segments(text: string): number;
@@ -136,6 +187,11 @@ export function segments(text: string): number;
  * An owner's yes or no to product-update emails. A no is kept as a withdrawal, so the next report tells the receiver to delete it.
  */
 export function set_updates(db: D1Database, user_id: string, email: string, on: boolean): Promise<void>;
+
+/**
+ * HMAC-SHA256 of "timestamp.body", so the receiver can check it came from this server and isn't replayed late.
+ */
+export function sign_hook(secret: string, timestamp: number, body: string): Promise<string>;
 
 /**
  * After a panic nothing in here can be trusted, and a request waiting on it would hang. `engine.ts` is told, so it can fail those and start again.
@@ -173,6 +229,8 @@ export function update_form(env: Env, user: User, a: string): Promise<any>;
 
 export function update_poll(env: Env, owner: User, a: string): Promise<string>;
 
+export function update_webhook(env: Env, user: User, id: string, a: string): Promise<string>;
+
 export function update_workflow(env: Env, user: User, a: string): Promise<string>;
 
 /**
@@ -190,14 +248,22 @@ export function visit_export(db: D1Database, owner_id: string, now: number): Pro
  */
 export function vote(env: Env, token: string, a: string): Promise<string>;
 
+/**
+ * path: what comes after /api/zapier. sent: the JSON that came with it. user holds the key's id too.
+ */
+export function zapier(env: Env, user: User, method: string, path: string[], q: URLSearchParams, sent: string | null | undefined, tools: (name: string, args: Record<string, unknown>) => Promise<unknown>): Promise<string>;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly about_team: (a: any, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly add_webhook: (a: any, b: any, c: number, d: number) => any;
     readonly add_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly all_forms: (a: any, b: any) => any;
     readonly all_polls: (a: any, b: any) => any;
+    readonly check_hook_events: (a: number, b: number) => [number, number, number, number];
+    readonly check_hook_url: (a: number, b: number, c: any) => [number, number, number, number];
     readonly check_workflow: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
     readonly close_poll: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly confirm_poll: (a: any, b: any, c: number, d: number, e: number) => any;
@@ -206,26 +272,36 @@ export interface InitOutput {
     readonly delete_form: (a: any, b: any, c: number, d: number, e: number) => any;
     readonly fill_text: (a: number, b: number, c: any, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number, number];
     readonly find_form: (a: any, b: number, c: number, d: number, e: number) => any;
+    readonly flush_hooks: (a: any, b: number, c: number, d: number) => any;
     readonly forget_in_logs: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly form_of: (a: any, b: any, c: number, d: number) => any;
     readonly get_poll: (a: any, b: any, c: number, d: number) => any;
     readonly get_workflow: (a: any, b: any, c: number, d: number) => any;
+    readonly hook_payload: (a: any, b: number, c: number) => any;
     readonly insights: (a: any, b: number, c: number) => any;
     readonly list_forms: (a: any, b: any) => any;
     readonly list_polls: (a: any, b: any) => any;
     readonly list_responses: (a: any, b: any, c: number, d: number, e: number, f: number, g: number, h: number) => any;
     readonly list_team_log: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly list_webhooks: (a: any, b: any) => any;
     readonly list_workflows: (a: any, b: any) => any;
     readonly log_team: (a: any, b: number, c: number) => any;
     readonly mark_no_show: (a: any, b: any, c: number, d: number) => any;
+    readonly out_of_calls: (a: any) => number;
     readonly prefill: (a: number, b: number, c: any) => [number, number, number];
+    readonly prune_hooks: (a: any, b: number) => any;
+    readonly queue_guest_deleted: (a: any, b: number, c: number, d: number, e: number) => any;
+    readonly queue_hooks: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly queue_workflows: (a: any, b: number) => any;
     readonly receive_report: (a: any, b: number, c: number, d: number, e: number, f: number, g: number) => any;
+    readonly remove_webhook: (a: any, b: any, c: number, d: number) => any;
     readonly remove_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly report: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
     readonly response_for: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
+    readonly roll_webhook_secret: (a: any, b: any, c: number, d: number) => any;
     readonly segments: (a: number, b: number) => number;
     readonly set_updates: (a: any, b: number, c: number, d: number, e: number, f: number) => any;
+    readonly sign_hook: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly start: () => void;
     readonly submit_form: (a: any, b: number, c: number, d: number, e: number, f: any) => any;
     readonly test_form: (a: any, b: any, c: number, d: number, e: any) => any;
@@ -235,16 +311,19 @@ export interface InitOutput {
     readonly tidy_team_log: (a: any, b: number) => any;
     readonly update_form: (a: any, b: any, c: number, d: number) => any;
     readonly update_poll: (a: any, b: any, c: number, d: number) => any;
+    readonly update_webhook: (a: any, b: any, c: number, d: number, e: number, f: number) => any;
     readonly update_workflow: (a: any, b: any, c: number, d: number) => any;
     readonly view_poll: (a: any, b: number, c: number, d: number, e: number) => any;
     readonly visit_export: (a: any, b: number, c: number, d: number) => any;
     readonly vote: (a: any, b: number, c: number, d: number, e: number) => any;
+    readonly zapier: (a: any, b: any, c: number, d: number, e: number, f: number, g: any, h: number, i: number, j: any) => any;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___alloc_e55a19737d9c830c___string__String__bool__true_: (a: number, b: number, c: number, d: number) => number;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_js_sys_e93048d528382ccb___Set___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__55: (a: number, b: number, c: number) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Array__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Array__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__52: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___core_6a51abefd5362b2___option__Option_server_79a5563a6747d0___Room___core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__71: (a: number, b: number, c: number) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__67: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___ArrayBuffer__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true__68: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined___js_sys_e93048d528382ccb___Function_fn_wasm_bindgen_a77100e664988d18___JsValue_____wasm_bindgen_a77100e664988d18___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___server_79a5563a6747d0___d1__Ran__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];
     readonly wasm_bindgen_a77100e664988d18___convert__closures_____invoke___wasm_bindgen_a77100e664988d18___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_a77100e664988d18___JsError___true_: (a: number, b: number, c: any) => [number, number];

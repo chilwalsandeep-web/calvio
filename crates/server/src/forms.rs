@@ -12,6 +12,7 @@ use slots::DAY;
 use wasm_bindgen::prelude::*;
 
 use crate::d1::{D1Database, batch, first, num, objects, opt, read_json, rows, run, statement};
+use crate::hooks::tell_form;
 use crate::words::User;
 use crate::{
     Env, Room, as_js, cut, failed, from_js, given, iso, js_text, json, need, need_room, now, object, parse, random_uuid, refuse, text_of, to_js, trim, unique,
@@ -58,11 +59,6 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(js_name = userByHandle, catch)]
     async fn user_by_handle(db: &D1Database, handle: &str) -> Result<Option<User>, JsValue>;
-}
-#[wasm_bindgen(raw_module = "../hooks/webhooks.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = queueFormHook, catch)]
-    async fn queue_form_hook(env: &Env, user_id: &str, response: &str, body: &JsValue) -> Result<JsValue, JsValue>;
 }
 #[wasm_bindgen(raw_module = "../bookings/booking.ts")]
 extern "C" {
@@ -693,7 +689,7 @@ pub async fn submit_form(env: Env, handle: String, slug: String, sent: JsValue) 
     if kept {
         let about = About { id: &form.id, slug: &form.slug, title: &form.title };
         let hook = Hook { form: about, response: Said { id: &id, answers: &answers, outcome, target, created_at: iso(at as f64) } };
-        queue_form_hook(&env, &user.id(), &id, &to_js(&json(&hook)?)?).await?;
+        tell_form(&env, &user.id(), &id, &json(&hook)?).await;
     }
     json(&match action {
         Some(Action::Event { event_type_id }) => {

@@ -6,14 +6,17 @@
 
 mod d1;
 mod forms;
+mod hooks;
 mod http;
 mod insights;
+mod keys;
 mod polls;
 mod team_log;
 mod telemetry;
 mod visits;
 mod words;
 mod workflows;
+mod zapier;
 
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, de::DeserializeOwned};
@@ -45,6 +48,8 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(js_name = String)]
     fn js_text(v: &JsValue) -> String;
+    #[wasm_bindgen(js_name = Number)]
+    fn num_of(v: &JsValue) -> f64;
     #[wasm_bindgen(js_namespace = crypto, js_name = randomUUID)]
     fn random_uuid() -> String;
     #[wasm_bindgen(js_namespace = console, js_name = error)]

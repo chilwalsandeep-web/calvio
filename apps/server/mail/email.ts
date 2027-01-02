@@ -451,7 +451,7 @@ export const told = (env: Env, ids: string[], status: string, seq?: number) => e
 
 /** The owner's webhooks. */
 const tellHooks = (env: Env, kind: Kind, bookingId: string, extra: Parameters<typeof notify>[3] = {}) =>
-  timed(kind) || kind === "kept" ? null : queueHooks(env, kind === "moved" ? "rescheduled" : kind as "booked", bookingId, {}, extra.from?.user.id);
+  timed(kind) || kind === "kept" ? null : queueHooks(env, kind === "moved" ? "rescheduled" : kind as "booked", bookingId, extra.from?.user.id);
 
 /** The "booked" mail once more, to the guest only and under its own key: for a join link made after they were told. */
 export const mailLink = async (env: Env, ids: string[], mark: number) => { await queueMails(env, "booked", ids[0], ids.length > 1 ? { run: ids } : {}, mark); };

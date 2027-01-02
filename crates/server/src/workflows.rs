@@ -11,6 +11,7 @@ use slots::DAY;
 use wasm_bindgen::prelude::*;
 
 use crate::d1::{D1Database, batch, first, num, objects, opt, rows, run, statement};
+use crate::hooks::tell;
 use crate::words::{User, am_pm, booking_note, dated, guest_detail, in_lang, say};
 use crate::{
     Env, Room, Tz, esc, failed, given, hosted, is_space, json, log_error, need, need_room, now, object, over_limit, parse, random_uuid, refuse, text_of, trim,
@@ -53,11 +54,6 @@ extern "C" {
 extern "C" {
     #[wasm_bindgen(js_name = guestSite, catch)]
     async fn guest_site(env: &Env, user_id: &str, fallback: &str) -> Result<JsString, JsValue>;
-}
-#[wasm_bindgen(raw_module = "../hooks/webhooks.ts")]
-extern "C" {
-    #[wasm_bindgen(js_name = queueHooks, catch)]
-    async fn queue_hooks(env: &Env, event: &str, booking: &str) -> Result<JsValue, JsValue>;
 }
 
 fn no_email(env: &Env) -> &'static str {
@@ -726,11 +722,10 @@ pub async fn mark_no_show(env: Env, user: User, id: String) -> Result<f64, JsVal
     let (db, at, owner) = (env.db(), num(now()), JsValue::from(user.id()));
     let sql = "UPDATE bookings SET no_show_at = ? WHERE id = ? AND user_id = ? AND status = 'confirmed' AND end_utc <= ? AND no_show_at IS NULL";
     if run(&db, sql, &[at.clone(), id.as_str().into(), owner.clone(), at]).await? == 1 {
-        let (told, queued) = join(queue_hooks(&env, "no_show", &id), queue(&env, f64::INFINITY, Some(&id))).await;
+        let (_, queued) = join(tell(&env, "no_show", &id, None), queue(&env, f64::INFINITY, Some(&id))).await;
         if let Err(e) = queued {
             log_error(&format!("no-show emails not queued {id}"), &e);
         }
-        told?;
         if let Some(wait) = env.wait_until() {
             wait.call1(&env, &flush(&env))?;
         }
